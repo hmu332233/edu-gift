@@ -1,0 +1,79 @@
+/* Admin UI theme aligned with the frosted-glass capsule aesthetic */
+
+.admin-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 90% 55% at 50% 0%, #ffffff 0%, #f5f6f7 68%);
+  background-color: #f5f6f7;
+  color: #17181a;
+  font-family:
+    'Pretendard Variable',
+    Pretendard,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    'Noto Sans KR',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.admin-shell :focus-visible {
+  outline: 2px solid #17181a;
+  outline-offset: 2px;
+}
+
+.admin-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #5c6066;
+}
+
+.admin-btn-primary {
+  background-color: #161719;
+  color: #ffffff;
+}
+
+.admin-btn-primary:hover:not(:disabled) {
+  background-color: #26282b;
+}
+
+.admin-btn-secondary {
+  border: 1px solid rgba(23, 24, 26, 0.14);
+  background-color: #ffffff;
+  color: #17181a;
+}
+
+.admin-btn-secondary:hover:not(:disabled) {
+  border-color: rgba(23, 24, 26, 0.3);
+  background-color: #f5f6f7;
+}
+
+.admin-btn-danger {
+  background-color: #b42318;
+  color: #ffffff;
+}
+
+.admin-btn-danger:hover:not(:disabled) {
+  background-color: #912018;
+}
+
+.admin-preview {
+  background: radial-gradient(ellipse 85% 60% at 50% 46%, #fafbfb, #f0f2f4 75%);
+  border: 1px solid rgba(23, 24, 26, 0.08);
+  border-radius: 28px;
+}
+
+.admin-preview .result {
+  padding: 28px 14px;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow:
+    0 0 0 1px rgba(23, 24, 26, 0.05),
+    0 12px 28px -14px rgba(23, 24, 26, 0.12);
+}
+
+.admin-preview .pop {
+  font-size: 44px;
+}
