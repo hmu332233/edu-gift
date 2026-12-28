@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>패키지 시안 비교 · Gift for Team</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#F6F6F4;color:#141517;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.035em;word-break:keep-all}
+main{width:min(92%,1680px);margin:auto;padding:30px 0 max(40px,env(safe-area-inset-bottom))}
+header,footer,.bar,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{border-color:#d2d2ce;border-style:solid;border-width:0 0 1px;padding-bottom:18px}
+.label{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.1em}
+.brand{display:flex;align-items:center;gap:9px}
+.brand:before{content:"";width:15px;height:15px;background:conic-gradient(currentColor 25%,transparent 0 50%,currentColor 0 75%,transparent 0)}
+h1{font-size:clamp(32px,4vw,62px);line-height:1.15;letter-spacing:-.065em;margin:clamp(36px,5vw,76px) 0 10px}
+p{margin:0;color:#60615f;font-size:14px}
+section{display:grid;grid-template-columns:1fr;gap:36px clamp(16px,1.6vw,28px);margin:30px 0 48px}
+button,a{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{background:none;border:0;padding:0}
+:focus-visible{outline:3px solid #497cdc;outline-offset:3px}
+.preview{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:9/16;background:#eaeae6;border-radius:12px;overflow:hidden;cursor:zoom-in;box-shadow:0 0 0 1px #1415170c}
+.preview img{position:absolute;width:100%;height:100%;object-fit:contain}
+.badge,.expand,.icon{display:grid;place-items:center;border-radius:50%}
+.badge,.expand{position:absolute;top:14px;width:34px;height:34px}
+.badge{left:14px;background:#141517;color:white;font:500 15px Arial}
+.expand{right:14px;background:#ffffffeb;transition:transform .2s}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.preview:hover .expand{transform:scale(1.1)}
+article small{display:block;margin-top:16px;color:#666;font-size:12px}
+h2{font-size:clamp(18px,1.45vw,23px);margin:3px 0 4px;letter-spacing:-.05em}
+article p{font-size:clamp(13px,1vw,15px)}
+footer{border-width:1px 0 0;padding:24px 0 0;flex-wrap:wrap}
+a{display:flex;align-items:center;gap:22px;padding:14px 22px;background:#141517;color:white;border-radius:40px;text-decoration:none;font-weight:600}
+a:hover{background:#37383a}
+dialog{margin:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:#141517;color:white;padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom))}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+body:has(dialog[open]){overflow:hidden}
+.bar,.controls{width:min(100%,760px);margin:auto}
+.bar{padding-left:10px;font-weight:600}
+.icon{width:46px;height:46px;flex:none;background:#ffffff19}
+.icon:hover{background:#ffffff35}
+#stage{display:grid;place-items:center;min-height:0;position:relative;touch-action:pan-y pinch-zoom}
+#stage img{position:absolute;width:100%;height:100%;object-fit:contain}
+[hidden]{display:none!important}
+@media(min-width:600px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1080px){section{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header class="label"><span class="brand">GIFT FOR TEAM</span><span>DESIGN STUDY / 04</span></header>
+<h1>패키지 시안 비교</h1>
+<p>이미지를 누르면 크게 보고 좌우로 넘길 수 있어요.</p>
+<section aria-label="패키지 시안"></section>
+<footer><span class="label">LIVE DEMO / ZIP</span><a href="/?demo=zip">현재 라이브 데모 보기 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></footer>
+</main>
+<dialog aria-labelledby="title">
+<div class="bar"><span id="title"></span><button class="icon" id="close" aria-label="닫기" autofocus><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+<div id="stage"></div>
+<div class="controls">
+<button class="icon" id="prev" aria-label="이전 시안"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<span class="label" id="count" aria-live="polite"></span>
+<button class="icon" id="next" aria-label="다음 시안"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+</dialog>
+<script>
+const concepts = [
+  ['매트 실버 은박팩','탬버린즈 / 애플','오프화이트 위 브러시드 알루미늄 포일'],
+  ['매트 블랙 티타늄 팩','젠틀몬스터 / 에이솝','다크 옵시디언과 실버 엠보싱'],
+  ['에디토리얼 영수증 뽑기','성수 부티크','아래로 당겨 뽑는 흑백 감열지'],
+  ['프로스트 글래스 캡슐','무인양품 / 디터람스','반투명 유리 캡슐과 세라믹 화이트']
+];
+const get = selector => document.querySelector(selector);
+const dialog = get('dialog'), stage = get('#stage');
+let current = 0;
+function picture(i) {
+  const image = new Image();
+  image.alt = concepts[i][0] + ' 시안';
+  image.onerror = () => image.replaceWith('이미지를 불러올 수 없습니다.');
+  image.src = '/mockups/concept-' + (i+1) + '.png';
+  return image;
+}
+function show(i) {
+  current = (i + concepts.length) % concepts.length;
+  get('#title').textContent = '시안 ' + (current+1) + ' · ' + concepts[current][0];
+  get('#count').textContent = '0' + (current+1) + ' / 04';
+  stage.replaceChildren(picture(current));
+  if (!dialog.open) dialog.showModal();
+}
+concepts.forEach(([name,style,description],i) => {
+  const card = document.createElement('article');
+  card.innerHTML = `
+    <button class="preview" aria-label="시안 ${i+1} · ${name} 크게 보기">
+      <span class="badge">${i+1}</span>
+      <span class="expand"><svg viewBox="0 0 24 24"><path d="M14 5h5v5M10 19H5v-5M19 5l-6 6m-8 8 6-6"/></svg></span>
+    </button>
+    <small>${style} 감성</small>
+    <h2>${name}</h2>
+    <p>${description}</p>`;
+  const button = card.querySelector('button');
+  button.prepend(picture(i));
+  button.onclick = () => show(i);
+  get('section').append(card);
+});
+get('#close').onclick = () => dialog.close();
+get('#prev').onclick = () => show(current-1);
+get('#next').onclick = () => show(current+1);
+dialog.onkeydown = event => {
+  if (event.key === 'ArrowLeft') show(current-1);
+  if (event.key === 'ArrowRight') show(current+1);
+};
+let start;
+stage.ontouchstart = event => start = event.touches.length === 1 ? event.touches[0] : null;
+stage.ontouchend = event => {
+  if (!start) return;
+  const end = event.changedTouches[0];
+  const dx = end.clientX - start.clientX;
+  if (Math.abs(dx) > Math.max(50, Math.abs(end.clientY-start.clientY))) show(current + (dx<0 ? 1 : -1));
+  start = null;
+};
+</script>
+</body>
+</html>

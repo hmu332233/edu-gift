@@ -1,0 +1,388 @@
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { errorMessage, type Participation } from '../lib/api'
+import type { CapsuleStage } from './CapsuleStage'
+import '../capsule.css'
+
+export interface CapsuleProps {
+  name?: string
+  onClaim?: () => Promise<Participation>
+  onDone?: (p: Participation) => void
+  footer?: ReactNode
+}
+
+type Prize = 'win' | 'empty'
+const storageKey = 'dugudugu-capsule-demo-v2'
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const clamp = (v: number) => Math.min(1, Math.max(-1, v))
+
+function saved(): Prize | null {
+  try {
+    const value = localStorage.getItem(storageKey)
+    if (value === 'win' || value === 'empty') return value
+  } catch {
+    /* Private browsing can disable storage. */
+  }
+  return null
+}
+function draw(): Prize {
+  const result = saved() ?? (Math.random() < 2 / 3 ? 'win' : 'empty')
+  try {
+    localStorage.setItem(storageKey, result)
+  } catch {
+    /* Storage is optional. */
+  }
+  return result
+}
+
+const coupon =
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="660" height="720" viewBox="0 0 660 720">
+<rect width="660" height="720" fill="white"/>
+<rect x="24" y="24" width="612" height="362" rx="22" fill="#f4f2eb"/>
+<text x="330" y="82" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="23" letter-spacing="6" fill="#174f43">COFFEE CLUB</text>
+<ellipse cx="330" cy="327" rx="124" ry="13" fill="#e1ded2"/>
+<path fill="#fff" d="M252 142H408L391 321Q330 334 269 321Z"/>
+<path fill="#e7e4db" d="M379 142H408L391 321L363 325Z"/>
+<path fill="#106752" d="M256 185H404L394 290H266Z"/>
+<path fill="#173e37" d="M240 130H420V152H240ZM250 112H410V130H250Z"/>
+<path fill="white" d="M330 199L339 227L369 227L345 245L354 273L330 256L306 273L315 245L291 227L321 227Z"/>
+<text x="330" y="453" text-anchor="middle" font-size="34" font-weight="bold" font-family="sans-serif">아메리카노 T</text>
+<g fill="#111">${Array.from({ length: 56 }, (_, i) => `<rect x="${80 + i * 9}" y="505" width="${2 + ((i * i + 3 * i) % 7)}" height="107"/>`).join('')}</g>
+<text x="330" y="652" font-size="26" font-family="monospace" text-anchor="middle">0000 0000 0000</text>
+<text x="330" y="695" fill="#666" font-family="sans-serif" font-size="19" text-anchor="middle">DEMO · 실제 사용 불가</text></svg>`)
+
+function Result({ prize }: { prize: Prize }) {
+  const modal = useRef<HTMLDialogElement>(null)
+  if (prize !== 'win')
+    return (
+      <article className="cps-card cps-empty">
+        <span>EMPTY</span>
+        <p>이번 캡슐은 비어 있어요</p>
+      </article>
+    )
+  return (
+    <article className="cps-card">
+      <img src={coupon} alt="데모 아메리카노 기프티콘" />
+      <div className="cps-actions">
+        <button onClick={() => modal.current?.showModal()}>크게 보기</button>
+        <a href={coupon} download="두구두구.svg">
+          이미지 저장
+        </a>
+      </div>
+      <dialog ref={modal} aria-label="기프티콘 원본" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+        <img src={coupon} alt="데모 아메리카노 기프티콘 원본" />
+        <button onClick={() => modal.current?.close()}>닫기</button>
+      </dialog>
+    </article>
+  )
+}
+
+export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsuleProps = {}) {
+  const isLive = Boolean(onClaim && onDone)
+  const [prize, setPrize] = useState<Prize | null>(() => (isLive ? null : saved()))
+  const [opening, setOpening] = useState(false)
+  const [round, setRound] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const surface = useRef<HTMLCanvasElement>(null)
+  const stage = useRef<CapsuleStage>()
+  const drag = useRef<{ id: number; x: number; moved: boolean }>()
+  const timers = useRef<number[]>([])
+  const pending = useRef<Prize | null>(null)
+  const animDone = useRef(false)
+  const liveResult = useRef<Participation | null>(null)
+  const alive = useRef(true)
+  const asked = useRef(false)
+  const busy = useRef(false)
+  const closed = prize === null
+
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  function clear() {
+    timers.current.forEach((id) => clearTimeout(id))
+    timers.current = []
+    stage.current?.dispose()
+    stage.current = undefined
+    drag.current = undefined
+  }
+  function preview(value: Prize | null) {
+    clear()
+    busy.current = false
+    pending.current = null
+    animDone.current = false
+    liveResult.current = null
+    try {
+      if (value === null) localStorage.removeItem(storageKey)
+    } catch {
+      /* Storage is optional. */
+    }
+    setReady(false)
+    setPrize(value)
+    setOpening(false)
+    setError(null)
+    setRound((r) => r + 1)
+  }
+  function resetLive(err: unknown) {
+    clear()
+    busy.current = false
+    pending.current = null
+    animDone.current = false
+    liveResult.current = null
+    setReady(false)
+    setOpening(false)
+    setError(errorMessage(err))
+    setRound((r) => r + 1)
+  }
+  function tryCompleteLive() {
+    if (!animDone.current || !liveResult.current || !onDone) return
+    const result = liveResult.current
+    liveResult.current = null
+    animDone.current = false
+    if (!reduced()) navigator.vibrate?.(18)
+    onDone(result)
+  }
+  function finish() {
+    if (isLive) {
+      animDone.current = true
+      tryCompleteLive()
+      return
+    }
+    if (pending.current === null) return
+    setPrize(pending.current)
+    pending.current = null
+    setOpening(false)
+    if (!reduced()) navigator.vibrate?.(18)
+  }
+  useEffect(() => {
+    let cancelled = false
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    function fallback() {
+      clear()
+      setReady(false)
+      finish()
+    }
+    function change() {
+      // An opening in flight resolves at once; the still capsule is rebuilt.
+      if (pending.current !== null || (isLive && busy.current)) fallback()
+      else if (stage.current) setRound((r) => r + 1)
+    }
+    media.addEventListener('change', change)
+    if (closed) {
+      void import('./CapsuleStage')
+        .then(({ createCapsule }) => {
+          if (cancelled || busy.current || !surface.current) return
+          stage.current = createCapsule(surface.current, { still: media.matches, onFailure: fallback })
+          setReady(true)
+        })
+        .catch(() => {
+          if (!cancelled) fallback()
+        })
+    }
+    return () => {
+      cancelled = true
+      media.removeEventListener('change', change)
+      clear()
+    }
+  }, [round])
+
+  function askMotion() {
+    if (asked.current || reduced() || !window.DeviceOrientationEvent) return
+    asked.current = true
+    const sensor = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+      requestPermission?: () => Promise<string>
+    }
+    try {
+      void sensor.requestPermission?.().catch(() => {})
+    } catch {
+      /* Pointer input remains available. */
+    }
+  }
+  useEffect(() => {
+    let baseline: { x: number; y: number } | undefined
+    function orient(e: DeviceOrientationEvent) {
+      if (reduced() || e.beta === null || e.gamma === null || drag.current || busy.current) return
+      baseline ??= { x: e.gamma, y: e.beta }
+      const a = ((window.screen.orientation?.angle ?? 0) * Math.PI) / 180
+      const x = e.gamma - baseline.x,
+        y = e.beta - baseline.y
+      stage.current?.tilt(
+        clamp((x * Math.cos(a) + y * Math.sin(a)) / 23),
+        clamp((y * Math.cos(a) - x * Math.sin(a)) / 23),
+      )
+    }
+    window.addEventListener('deviceorientation', orient)
+    return () => window.removeEventListener('deviceorientation', orient)
+  }, [])
+
+  function open() {
+    if (busy.current || prize !== null) return
+    busy.current = true
+    drag.current = undefined
+    setError(null)
+    if (isLive && onClaim && onDone) {
+      animDone.current = false
+      liveResult.current = null
+      if (reduced()) {
+        clear()
+        setReady(false)
+        setOpening(true)
+        void onClaim()
+          .then((p) => {
+            if (alive.current) onDone(p)
+          })
+          .catch((e) => {
+            if (alive.current) resetLive(e)
+          })
+        return
+      }
+      setOpening(true)
+      navigator.vibrate?.([8, 46, 8, 46, 10])
+      void onClaim()
+        .then((p) => {
+          if (!alive.current || !busy.current) return
+          liveResult.current = p
+          tryCompleteLive()
+        })
+        .catch((e) => {
+          if (alive.current) resetLive(e)
+        })
+      const snap = () => navigator.vibrate?.([22, 28, 10])
+      if (stage.current) {
+        stage.current.play(snap, finish, () => {
+          stage.current?.dispose()
+          stage.current = undefined
+          setReady(false)
+        })
+      } else {
+        timers.current.push(window.setTimeout(snap, 440), window.setTimeout(finish, 1140))
+      }
+      return
+    }
+    pending.current = draw()
+    if (reduced()) {
+      clear()
+      setReady(false)
+      finish()
+      return
+    }
+    setOpening(true)
+    navigator.vibrate?.([8, 46, 8, 46, 10])
+    const snap = () => navigator.vibrate?.([22, 28, 10])
+    if (stage.current) {
+      stage.current.play(snap, finish, () => {
+        stage.current?.dispose()
+        stage.current = undefined
+        setReady(false)
+      })
+    } else {
+      timers.current.push(window.setTimeout(snap, 440), window.setTimeout(finish, 1140))
+    }
+  }
+  // The whole screen steers the light; only the capsule itself can be twisted.
+  function look(e: PointerEvent<HTMLElement>) {
+    if (busy.current || reduced() || e.pointerType === 'touch') return
+    const box = e.currentTarget.getBoundingClientRect()
+    stage.current?.tilt(
+      clamp(((e.clientX - box.left) / box.width) * 2 - 1),
+      clamp(((e.clientY - box.top) / box.height) * 2 - 1),
+    )
+  }
+  function twist(e: PointerEvent<HTMLButtonElement>) {
+    const d = drag.current
+    if (busy.current || reduced() || d?.id !== e.pointerId) return
+    const dx = e.clientX - d.x
+    if (Math.abs(dx) > 6) d.moved = true
+    const amount = clamp(dx / (e.currentTarget.offsetWidth * 0.62))
+    stage.current?.twist(amount)
+    stage.current?.tilt(amount * 0.5, 0)
+    e.currentTarget.style.setProperty('--twist', amount * 26 + 'deg')
+    if (Math.abs(amount) >= 1) open()
+  }
+  function release(e: PointerEvent<HTMLButtonElement>) {
+    if (drag.current?.id !== e.pointerId) return
+    drag.current = undefined
+    e.currentTarget.style.removeProperty('--twist')
+    if (busy.current) return
+    stage.current?.twist(0)
+    stage.current?.tilt(0, 0)
+  }
+  return (
+    <div
+      className="cps"
+      data-state={closed ? (opening ? 'opening' : 'closed') : prize}
+      data-webgl={ready}
+      onPointerUpCapture={askMotion}
+      onKeyDownCapture={askMotion}
+      onPointerMove={look}
+      onPointerLeave={() => !busy.current && !drag.current && stage.current?.tilt(0, 0)}
+    >
+      <header>
+        <h1>두구두구</h1>
+        <p>{name ? `${name} 님의 선물` : '01 / 01'}</p>
+      </header>
+      <canvas aria-hidden="true" ref={surface} />
+      <main aria-live="polite">
+        {closed ? (
+          <>
+            <button
+              className="cps-orb"
+              aria-label="캡슐을 탭하거나 옆으로 비틀어 열기"
+              tabIndex={-1}
+              disabled={opening}
+              onClick={(e) => {
+                // Pointer taps are resolved on pointerup; this is the keyboard path.
+                if (e.detail === 0) open()
+              }}
+              onPointerDown={(e) => {
+                if (!e.isPrimary || e.button !== 0 || busy.current) return
+                e.currentTarget.setPointerCapture(e.pointerId)
+                drag.current = { id: e.pointerId, x: e.clientX, moved: false }
+              }}
+              onPointerMove={twist}
+              onPointerUp={(e) => {
+                const tapped = drag.current?.id === e.pointerId && !drag.current.moved
+                release(e)
+                if (tapped) open()
+              }}
+              onPointerCancel={release}
+            >
+              <span className="cps-model" aria-hidden="true">
+                <i className="cps-shade" />
+                <i className="cps-base" />
+                <i className="cps-dome" />
+                <i className="cps-ring" />
+              </span>
+            </button>
+            <button className="cps-open" disabled={opening} onClick={open}>
+              {opening ? '열리는 중…' : '열어보기'}
+            </button>
+            {error ? (
+              <p className="cps-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <Result key={round} prize={prize} />
+        )}
+      </main>
+      {isLive ? (
+        footer ? (
+          <div className="cps-footer">{footer}</div>
+        ) : null
+      ) : (
+        <nav aria-label="데모 전환">
+          <button onClick={() => preview(null)}>다시 뽑기</button>
+          <button onClick={() => preview('win')}>당첨 보기</button>
+          <button onClick={() => preview('empty')}>미당첨 보기</button>
+          <a href="/">목록으로</a>
+        </nav>
+      )}
+    </div>
+  )
+}

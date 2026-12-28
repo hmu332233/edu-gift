@@ -1,0 +1,517 @@
+.zp {
+  --ink: #141517;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 460px;
+  padding: max(16px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  background: #f4f4f2;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  overflow: hidden;
+  isolation: isolate;
+}
+.zp header,
+.zp nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 2;
+}
+.zp header {
+  height: clamp(44px, 8dvh, 78px);
+}
+.zp header b {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.075em;
+}
+.zp.capsule header :is(button, span) {
+  display: none;
+}
+.zp nav {
+  gap: clamp(10px, 4.2vw, 24px);
+  color: #626361;
+  font-size: clamp(11px, 3.1vw, 13px);
+  letter-spacing: -0.03em;
+}
+.zp nav > * {
+  padding: 14px 0;
+}
+.zp nav > :hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.zp :focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 5px;
+}
+.zp main {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  perspective: 1150px;
+}
+/* 756 × 1344 artboards, scaled by height for tall phone screens. */
+.zp[data-variant] {
+  --u: min(0.074404762dvh, 0.19vw, 1px);
+  --pack: calc(386 * var(--u));
+  --ratio: 386 / 588;
+  --cut-line: 13.4354%;
+  --surface: url('/mockups/concept-1.png') 50% 50% / 195.85492% 228.57143%;
+  --shadow:
+    calc(30 * var(--u)) calc(36 * var(--u)) calc(33 * var(--u)) calc(-7 * var(--u)) #332f2873,
+    calc(8 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u)) #413a3021;
+  --ink: #1a1b1d;
+  position: relative;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  background: #f4f3ef;
+}
+.zp[data-variant='black'] {
+  --pack: calc(390 * var(--u));
+  --ratio: 390 / 542;
+  --cut-line: 14.57565%;
+  --surface: url('/mockups/concept-2.png') 50% 49.62594% / 193.84615% 247.97048%;
+  --shadow:
+    calc(20 * var(--u)) calc(48 * var(--u)) calc(56 * var(--u)) #000c,
+    0 calc(10 * var(--u)) calc(18 * var(--u)) #0007;
+  background: radial-gradient(
+    circle calc(475 * var(--u)) at 50% 50%,
+    #36373a 0%,
+    #27282b 45%,
+    #151619 76%,
+    #0d0e11 100%
+  );
+}
+.zp[data-variant] header {
+  display: block;
+  position: absolute;
+  top: 13.43%;
+  left: 50%;
+  width: calc(229 * var(--u));
+  height: auto;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.zp[data-variant] h1 svg {
+  display: block;
+  width: 100%;
+}
+.zp[data-variant='black'] header {
+  top: 12.6%;
+  width: calc(234 * var(--u));
+}
+.zp[data-variant] header :is(span, small) {
+  position: absolute;
+  font:
+    400 calc(16 * var(--u))/1 ui-monospace,
+    Menlo,
+    monospace;
+  color: #b1b2b4;
+  white-space: nowrap;
+}
+.zp[data-variant] header small {
+  bottom: calc(100% + 16 * var(--u));
+  left: 0;
+  letter-spacing: -0.026em;
+}
+.zp[data-variant] header span {
+  left: calc(100% + 11 * var(--u));
+  top: 0;
+  letter-spacing: -0.03em;
+}
+.zp[data-variant] nav {
+  position: absolute;
+  bottom: max(4px, env(safe-area-inset-bottom));
+  width: 100%;
+  font-size: clamp(10px, 2.85vw, 12px);
+  color: #777873;
+}
+.zp[data-variant='black'] nav {
+  color: #898a8d;
+}
+.zp[data-variant='black'] nav > :hover {
+  color: white;
+}
+.zp-error {
+  position: absolute;
+  left: 50%;
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 46px));
+  transform: translateX(-50%);
+  width: min(86vw, 340px);
+  text-align: center;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.4;
+  z-index: 3;
+}
+.zp[data-variant='black'] .zp-error {
+  color: #ff9b9b;
+}
+.zp-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  z-index: 3;
+}
+.zp-footer a {
+  margin-top: 0;
+  color: #777873;
+  font-size: 12.5px;
+}
+.zp[data-variant='black'] .zp-footer a {
+  color: #898a8d;
+}
+.zp-footer a:hover {
+  color: var(--ink);
+}
+.zp[data-variant='black'] .zp-footer a:hover {
+  color: #fff;
+}
+.zp[data-variant='black'] :focus-visible {
+  outline-color: #999;
+}
+.zp[data-variant] main {
+  height: 100%;
+  width: 100%;
+}
+.zp-stage,
+.zp[data-variant] main:has(.zp-stage)::before {
+  position: relative;
+  width: var(--pack);
+  aspect-ratio: var(--ratio);
+}
+.zp-stage {
+  container-type: inline-size;
+  perspective: 1100px;
+}
+.zp[data-variant='black'] :is(.zp-stage, .zp-gl),
+.zp[data-variant='black'] main:has(.zp-stage)::before {
+  transform: translateY(calc(-3 * var(--u)));
+}
+.zp[data-variant] main:has(.zp-stage)::before {
+  content: '';
+  position: absolute;
+  box-shadow: var(--shadow);
+  transition: opacity 0.35s ease;
+}
+.zp-guide,
+.zp-cta {
+  position: absolute;
+  left: 50%;
+  top: min(88%, calc(100% - max(4px, env(safe-area-inset-bottom)) - 50px - 44 * var(--u)));
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+.zp-guide {
+  color: #525355;
+  font-size: calc(32 * var(--u));
+  font-weight: 400;
+  letter-spacing: -0.055em;
+}
+.zp-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(15 * var(--u));
+  width: calc(353 * var(--u));
+  height: calc(88 * var(--u));
+  min-height: 40px;
+  border-radius: 100px;
+  color: #101114;
+  letter-spacing: -0.05em;
+  font-size: calc(32 * var(--u));
+  font-weight: 700;
+  background:
+    repeating-linear-gradient(0deg, #fff1 0 0.6px, transparent 0.6px 1.4px),
+    linear-gradient(119deg, #d9d9da, #eee 27%, #c7c7c7 55%, #919191 90%, #afafaf);
+  box-shadow:
+    inset 0 1.5px 1px #fff9,
+    inset 0 -1.5px 1px #24242666,
+    inset 0 0 0 1.5px #fff4,
+    0 1px calc(40 * var(--u)) #ffffff38,
+    0 5px 17px #0007;
+}
+.zp-cta svg {
+  width: calc(36 * var(--u));
+}
+.zp-cta:active {
+  transform: translate(-50%, -50%) scale(0.98);
+}
+.zp-gl {
+  visibility: hidden;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.zp-live .zp-gl {
+  visibility: visible;
+}
+.zp[data-variant] main[data-playing='true']:has(.zp-stage)::before,
+.zp main[data-playing='true'] :is(.zp-guide, .zp-cta) {
+  opacity: 0;
+  pointer-events: none;
+}
+.zp-live .zp-pack > span:not(.sr-only) {
+  display: none;
+}
+.zp-pack {
+  --cut: 0%;
+  --dir: 1;
+  --edge: var(--cut);
+  --mask: inset(0 0 0 var(--cut));
+  --flap: inset(0 calc(100% - var(--cut)) 0 0);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.zp-reverse {
+  --dir: -1;
+  --edge: calc(100% - var(--cut));
+  --mask: inset(0 var(--cut) 0 0);
+  --flap: inset(0 0 0 calc(100% - var(--cut)));
+}
+.zp-pack:active {
+  cursor: grabbing;
+}
+.zp-pack :is(.zp-body, .zp-fold, .zp-strip) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--surface) no-repeat;
+}
+.zp-strip,
+.zp-fold {
+  mask-image: linear-gradient(black var(--cut-line), transparent var(--cut-line));
+  clip-path: var(--mask);
+}
+.zp-body {
+  clip-path: inset(calc(var(--cut-line) - 0.25px) 0 0);
+}
+.zp-pack .zp-fold {
+  transform-origin: var(--edge) var(--cut-line);
+  transform: rotate(calc(var(--dir) * 17deg)) skewX(calc(var(--dir) * -9deg));
+  clip-path: var(--flap);
+}
+.zp-opening .zp-fold {
+  animation: zp-snap 0.58s ease-in forwards;
+}
+.zp-opening .zp-body {
+  animation: zp-drop 0.68s ease-in forwards;
+}
+.zp[data-variant='black'] .zp-rim:has(.zp-empty) {
+  background: linear-gradient(120deg, #37383c, #151618 58%, #26272a);
+  color: #eeefef;
+  border-color: #606165;
+  box-shadow: 0 24px 44px #0008;
+}
+.zp[data-variant='black'] .zp-empty span {
+  color: #c7c9cb;
+  border-color: #68696d;
+}
+.zp[data-variant='black'] .zp-flight > div:first-child {
+  background: linear-gradient(115deg, #393a3e, #161719);
+  color: #dfdfde;
+  border-color: #656668;
+}
+.zp-flight {
+  position: absolute;
+  inset: 14% 6% 2%;
+  transform-style: preserve-3d;
+  animation: zp-flip 1.02s both;
+  pointer-events: none;
+}
+.zp-flight > div:first-child {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 9cqw;
+  letter-spacing: -0.07em;
+  font-weight: 600;
+  background: linear-gradient(105deg, #d4d5d6, #f4f4f3, #d9dadb);
+  border: 1px solid #a8aaab;
+  backface-visibility: hidden;
+}
+.zp-flight > .zp-rim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotateY(180deg);
+  backface-visibility: hidden;
+}
+@keyframes zp-snap {
+  to {
+    transform: translate(calc(var(--dir) * 160%), -270%) rotate(calc(var(--dir) * 126deg));
+    opacity: 0;
+  }
+}
+@keyframes zp-drop {
+  28% {
+    transform: translateY(7%);
+  }
+  to {
+    transform: translateY(160%) rotate(10deg);
+    opacity: 0;
+  }
+}
+@keyframes zp-flip {
+  0%,
+  10% {
+    transform: translateY(3%) rotateY(0);
+  }
+  38% {
+    transform: translateY(-38%) rotateY(0);
+  }
+  60% {
+    transform: translateY(-30%) rotateY(83deg);
+  }
+  90% {
+    transform: translateY(-2%) rotateY(178deg);
+  }
+  to {
+    transform: translateY(-1%) rotateY(180deg);
+  }
+}
+.zp-rim {
+  width: min(84vw, 52dvh, 350px);
+  background: white;
+  padding: 1px;
+  border-radius: 13px;
+  border: 1px solid #a1a4a7;
+  box-shadow:
+    0 1px 2px #1415170d,
+    0 20px 45px #14151710;
+  z-index: 1;
+}
+.zp main > .zp-rim {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.24s ease-out;
+  animation: zp-settle 0.32s ease-out;
+}
+.zp main > .zp-rim:has(dialog[open]) {
+  transform: none;
+}
+@keyframes zp-settle {
+  from {
+    scale: 0.985;
+    opacity: 0.86;
+  }
+}
+.zp article {
+  padding: 5%;
+  text-align: center;
+}
+.zp img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  image-rendering: auto;
+}
+.zp-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.zp-actions > *,
+.zp dialog button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  border-radius: 6px;
+  border: 1px solid #cececc;
+}
+.zp-actions a,
+.zp dialog button {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.zp dialog {
+  margin: auto;
+  width: min(96vw, 636px);
+  padding: 12px;
+  border-radius: 12px;
+  background: white;
+}
+.zp dialog img {
+  max-height: 75dvh;
+  object-fit: contain;
+}
+.zp dialog button {
+  width: 100%;
+  margin-top: 12px;
+}
+.zp dialog::backdrop {
+  background: #141517b3;
+}
+.zp-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  aspect-ratio: 0.79;
+  gap: 21px;
+}
+.zp-empty span {
+  border: 1px solid #b3b5b7;
+  padding: 5px 9px;
+  font: 11px/1 monospace;
+  letter-spacing: 0.14em;
+  color: #585a5d;
+}
+.zp-empty p {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+@media (max-height: 600px) {
+  .zp[data-variant] nav {
+    bottom: 0;
+  }
+  .zp[data-variant] nav > * {
+    padding: 7px 0;
+  }
+  .zp-cta,
+  .zp-guide {
+    top: min(84%, calc(100% - 52px));
+  }
+  .zp-rim {
+    width: min(84vw, 46dvh);
+  }
+  .zp-actions > * {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zp *,
+  .zp *::before,
+  .zp *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .zp main > .zp-rim,
+  .zp-pack {
+    transform: none;
+  }
+}
