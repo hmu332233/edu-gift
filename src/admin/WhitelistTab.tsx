@@ -57,7 +57,7 @@ export default function WhitelistTab({ data, reload }: TabProps) {
         <label htmlFor="invite-text" className="sr-only">초대할 이메일 목록</label>
         <textarea
           id="invite-text"
-          className="admin-input mt-3 h-40 font-mono"
+          className="admin-input mt-3 h-40"
           placeholder={'hong@example.com\nkim@example.com\nlee@example.com, park@example.com'}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -100,7 +100,7 @@ export default function WhitelistTab({ data, reload }: TabProps) {
                   const done = joined.has(row.email)
                   return (
                     <tr key={row.email} className="border-b border-[#17181a]/[0.05] last:border-0">
-                      <td className="px-5 py-2.5 font-mono text-[13px]">{row.email}</td>
+                      <td className="px-5 py-2.5">{row.email}</td>
                       <td className="px-3 py-2.5">
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${done ? 'bg-[#161719] text-white' : 'bg-[#eceef0] text-[#5c6066]'}`}>
                           {done ? '참여 완료' : '미참여'}

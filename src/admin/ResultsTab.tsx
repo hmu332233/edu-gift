@@ -46,7 +46,7 @@ export default function ResultsTab({ data, reload, onInspectGifticon }: ResultsT
                   <tr key={p.email} className="border-b border-[#17181a]/[0.05] last:border-0">
                     <td className="px-5 py-2.5 tabular-nums">{p.seq}</td>
                     <td className="px-3 py-2.5">
-                      <span className="font-mono text-[13px]">{p.email}</span>
+                      {p.email}
                     </td>
                     <td className="px-3 py-2.5">{p.seq <= firstCome ? '선착순' : '랜덤'}</td>
                     <td className="px-3 py-2.5">

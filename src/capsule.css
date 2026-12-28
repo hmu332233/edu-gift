@@ -11,13 +11,6 @@
   background: radial-gradient(ellipse 85% 60% at 50% 46%, #fafbfb, #f5f6f7 70%);
   background-color: #f5f6f7;
   color: var(--ink);
-  font-family:
-    Pretendard,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Apple SD Gothic Neo',
-    'Noto Sans KR',
-    sans-serif;
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }

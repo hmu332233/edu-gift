@@ -8,7 +8,6 @@
   padding: max(16px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
   background: #f4f4f2;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   overflow: hidden;
   isolation: isolate;
 }
@@ -108,10 +107,8 @@
 }
 .zp[data-variant] header :is(span, small) {
   position: absolute;
-  font:
-    400 calc(16 * var(--u))/1 ui-monospace,
-    Menlo,
-    monospace;
+  font-size: calc(16 * var(--u));
+  line-height: 1;
   color: #b1b2b4;
   white-space: nowrap;
 }
@@ -477,7 +474,8 @@
 .zp-empty span {
   border: 1px solid #b3b5b7;
   padding: 5px 9px;
-  font: 11px/1 monospace;
+  font-size: 11px;
+  line-height: 1;
   letter-spacing: 0.14em;
   color: #585a5d;
 }
