@@ -56,9 +56,8 @@ export default function AdminApp() {
   if (!isAdmin) {
     return (
       <NoticeScreen
-        kind="not-invited"
+        kind="not-admin"
         email={status.email}
-        detail="이 페이지는 관리자만 볼 수 있어요."
         onSignOut={signOut}
         footer={
           <a href="/" className="btn-primary">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { errorMessage, type Participation } from '../lib/api'
+import { CapsuleModel } from './Capsule'
 import type { CapsuleStage } from './CapsuleStage'
 import '../capsule.css'
 
@@ -11,7 +12,7 @@ export interface CapsuleProps {
 }
 
 type Prize = 'win' | 'empty'
-const storageKey = 'dugudugu-capsule-demo-v2'
+const storageKey = 'edu-gift-capsule-demo'
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v: number) => Math.min(1, Math.max(-1, v))
 
@@ -65,7 +66,7 @@ function Result({ prize }: { prize: Prize }) {
       <img src={coupon} alt="데모 아메리카노 기프티콘" />
       <div className="cps-actions">
         <button onClick={() => modal.current?.showModal()}>크게 보기</button>
-        <a href={coupon} download="두구두구.svg">
+        <a href={coupon} download="edu-gift.svg">
           이미지 저장
         </a>
       </div>
@@ -322,7 +323,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
       onPointerLeave={() => !busy.current && !drag.current && stage.current?.tilt(0, 0)}
     >
       <header>
-        <h1>두구두구</h1>
+        <h1>EDU Gift</h1>
         <p>{name ? `${name} 님의 선물` : '01 / 01'}</p>
       </header>
       <canvas aria-hidden="true" ref={surface} />
@@ -351,12 +352,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
               }}
               onPointerCancel={release}
             >
-              <span className="cps-model" aria-hidden="true">
-                <i className="cps-shade" />
-                <i className="cps-base" />
-                <i className="cps-dome" />
-                <i className="cps-ring" />
-              </span>
+              <CapsuleModel />
             </button>
             <button className="cps-open" disabled={opening} onClick={open}>
               {opening ? '열리는 중…' : '열어보기'}

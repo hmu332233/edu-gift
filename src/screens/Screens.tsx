@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
+import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
 import CapsuleDemo from '../components/CapsuleDemo'
-import { triggerFx } from '../components/FxCanvas'
-import GiftBox from '../components/GiftBox'
 import Gifticon from '../components/Gifticon'
 import LetterCard, { Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
@@ -47,25 +46,19 @@ export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> }) {
     }
   }
   return (
-    <Shell>
-      <header className="headline">
-        <h1 className="pop">Gift Pop<span>!</span></h1>
-        <p>한 해를 함께한 당신을 위한 선물</p>
-      </header>
-      <GiftBox />
-      <div className="controls">
-        <p>초대받은 Google 계정으로 열어 보세요.</p>
-        {error ? (
-          <p className="mb-3 text-center text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button type="button" className="pop-btn" onClick={login} disabled={busy}>
-          <GoogleMark />
-          {busy ? 'Google로 이동하는 중…' : 'Google로 시작하기'}
-        </button>
-      </div>
-    </Shell>
+    <ClosedCapsule title="EDU Gift" subtitle="한 해를 함께한 당신을 위한 선물">
+      <button type="button" className="cps-open cps-login" onClick={login} disabled={busy}>
+        <GoogleMark />
+        {busy ? 'Google로 이동하는 중…' : 'Google로 시작하기'}
+      </button>
+      {error ? (
+        <p className="cps-error" role="alert">
+          {error}
+        </p>
+      ) : (
+        <p className="cps-note">초대받은 Google 계정으로 열어 보세요.</p>
+      )}
+    </ClosedCapsule>
   )
 }
 
@@ -102,37 +95,36 @@ export function InAppScreen({
   return (
     <Shell>
       <header className="pt-8 text-center">
-        <p className="eyebrow event-accent">Gift Pop!</p>
-        <h1 className="mt-4 text-[25px] font-bold leading-[1.35]">
+        <h1 className="text-[25px] font-bold leading-[1.35]">
           다른 브라우저에서
           <br />
           열어 주세요
         </h1>
       </header>
       <div className="flex flex-1 flex-col justify-center py-6">
-        <div className="rounded-[24px] border event-panel p-6 backdrop-blur-xl">
-          <p className="text-[15px] leading-[1.8] event-copy">
-            지금은 <strong className="event-accent">{appName}</strong> 안에서 열려 있어요. Google 정책상 앱 내
+        <div className="panel p-6">
+          <p className="text-[15px] leading-[1.8] text-muted">
+            지금은 <strong>{appName}</strong> 안에서 열려 있어요. Google 정책상 앱 내
             브라우저에서는 로그인이 차단돼요.
           </p>
-          <ol className="mt-4 space-y-2 text-[14.5px] leading-relaxed event-copy">
+          <ol className="mt-4 space-y-2 text-[14.5px] leading-relaxed text-muted">
             <li>
-              1. 아래 <b className="event-accent">링크 복사</b>를 눌러요.
+              1. 아래 <b>링크 복사</b>를 눌러요.
             </li>
             <li>2. {isIOS ? 'Safari' : 'Chrome'} 같은 기본 브라우저를 열어요.</li>
             <li>3. 주소창에 붙여넣고 이동해요.</li>
           </ol>
-          <p className="mt-4 text-[13px] leading-relaxed event-copy">
+          <p className="mt-4 text-[13px] leading-relaxed text-muted">
             화면 구석의 ⋯ 또는 공유 메뉴에서 ‘{isIOS ? 'Safari로 열기' : '다른 브라우저로 열기'}’를 선택해도 돼요.
           </p>
         </div>
       </div>
-      <div className="grid gap-3">
-        <button type="button" className="pop-btn" onClick={copy} aria-live="polite">
+      <div className="grid gap-2.5">
+        <button type="button" className="btn-primary" onClick={copy} aria-live="polite">
           {copied ? '링크를 복사했어요 ✓' : '링크 복사'}
         </button>
         {external ? (
-          <a className="btn-glass" href={external}>
+          <a className="btn-secondary" href={external}>
             외부 브라우저로 열기
           </a>
         ) : null}
@@ -181,20 +173,9 @@ export function ResultScreen({
   const path = participation.result === 'win' ? participation.gifticon_path : null
   const load = useCallback(() => loadImage(path ?? ''), [loadImage, path])
 
-  // 결과 진입 시 화려한 입장 폭죽 한 번 더!
-  useEffect(() => {
-    if (!settle) return
-    const t = window.setTimeout(() => {
-      triggerFx('mini', window.innerWidth * 0.12, window.innerHeight * 0.38)
-      triggerFx('mini', window.innerWidth * 0.88, window.innerHeight * 0.38)
-    }, 180)
-    return () => window.clearTimeout(t)
-  }, [settle])
-
   return (
     <Shell className="justify-center">
       <LetterCard
-        interactive
         name={name}
         title={title?.trim() || DEFAULT_TITLE}
         message={message?.trim() || DEFAULT_MESSAGE}
@@ -208,7 +189,7 @@ export function ResultScreen({
 }
 
 /* ⑦ 안내 화면 */
-export type NoticeKind = 'not-invited' | 'before' | 'closed' | 'error'
+export type NoticeKind = 'not-invited' | 'not-admin' | 'before' | 'closed' | 'error'
 
 const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
   'not-invited': {
@@ -221,6 +202,10 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
     ),
     body: '이 선물은 초대받은 팀원분들께만 열려 있어요. 회사 계정 등 다른 Google 계정으로 다시 로그인하거나, 담당자에게 초대 여부를 확인해 주세요.',
   },
+  'not-admin': {
+    title: '관리자만 볼 수 있어요',
+    body: '관리자로 등록된 계정으로 로그인해 주세요.',
+  },
   before: {
     title: (
       <>
@@ -229,7 +214,7 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
         준비하고 있어요
       </>
     ),
-    body: '아직 선물 상자가 열리기 전이에요. 안내받은 시간에 다시 찾아와 주세요.',
+    body: '아직 선물이 열리기 전이에요. 안내받은 시간에 다시 찾아와 주세요.',
   },
   closed: {
     title: (
@@ -239,7 +224,7 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
         마무리되었어요
       </>
     ),
-    body: '이벤트가 마감되어 지금은 상자를 열 수 없어요. 한 해 동안 함께해 주셔서 진심으로 고맙습니다. 따뜻한 연말 보내세요.',
+    body: '이벤트가 마감되어 지금은 선물을 열 수 없어요. 한 해 동안 함께해 주셔서 진심으로 고맙습니다. 따뜻한 연말 보내세요.',
   },
   error: {
     title: (
@@ -271,30 +256,25 @@ export function NoticeScreen({
   const notice = NOTICES[kind]
   return (
     <Shell>
-      <header className="pt-8 text-center">
-        <p className="eyebrow event-accent">Gift Pop!</p>
-      </header>
-      <div className="flex flex-1 flex-col justify-center py-6">
-        <div className="rounded-[24px] border event-panel px-6 py-8 text-center backdrop-blur-xl">
-          <i className="spark mx-auto block" />
-          <h1 className="mt-5 text-[23px] font-bold leading-[1.4]">{notice.title}</h1>
-          <p className="mt-4 text-[15px] leading-[1.8] event-copy">{notice.body}</p>
-          {detail ? <p className="mt-3 break-words text-[13px] event-accent">{detail}</p> : null}
-          {email ? (
-            <p className="mt-5 break-all rounded-xl event-tag px-3 py-2 text-[13px]">
-              로그인한 계정 · {email}
-            </p>
-          ) : null}
+      <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
+        <div className="page-capsule">
+          <CapsuleModel />
         </div>
+        <h1 className="mt-10 text-[24px] font-bold leading-[1.4] tracking-[-0.035em]">{notice.title}</h1>
+        <p className="mt-4 text-balance text-[15px] leading-[1.75] text-muted">{notice.body}</p>
+        {detail ? <p className="mt-3 break-words text-[13px] text-danger">{detail}</p> : null}
+        {email ? (
+          <p className="mt-5 break-all rounded-full bg-[#eceef0] px-4 py-2 text-[13px] text-muted">로그인한 계정 · {email}</p>
+        ) : null}
       </div>
-      <div className="grid gap-3">
+      <div className="grid gap-2.5">
         {onRetry ? (
-          <button type="button" className="pop-btn" onClick={onRetry}>
+          <button type="button" className="btn-primary" onClick={onRetry}>
             다시 확인하기
           </button>
         ) : null}
         {onSignOut ? (
-          <button type="button" className="btn-glass" onClick={onSignOut}>
+          <button type="button" className="btn-secondary" onClick={onSignOut}>
             다른 계정으로 로그인
           </button>
         ) : null}

@@ -29,7 +29,7 @@ export const DEFAULT_MESSAGE =
 const ERROR_MESSAGES: Record<string, string> = {
   NOT_AUTHENTICATED: '로그인이 필요해요. 다시 로그인해 주세요.',
   NOT_WHITELISTED: '초대 명단에서 계정을 찾지 못했어요.',
-  EVENT_CLOSED: '지금은 선물 상자를 열 수 없어요. 이벤트가 열려 있는지 확인해 주세요.',
+  EVENT_CLOSED: '지금은 선물을 열 수 없어요. 이벤트가 열려 있는지 확인해 주세요.',
   NOT_ADMIN: '관리자만 할 수 있는 작업이에요.',
   EVENT_OPEN_LOCKED: '이벤트가 열려 있는 동안에는 변경할 수 없어요. 먼저 마감해 주세요.',
   FIRST_COME_LOCKED: '이벤트가 열려 있거나 참여 기록이 있으면 선착순 인원을 바꿀 수 없어요.',

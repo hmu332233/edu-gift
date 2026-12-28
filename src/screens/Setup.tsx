@@ -22,14 +22,14 @@ export function SetupGuide() {
   return (
     <Shell>
       <header className="pt-6">
-        <p className="eyebrow event-accent">Setup</p>
+        <p className="eyebrow">Setup</p>
         <h1 className="mt-3 text-[24px] font-bold leading-[1.4]">Supabase 연결이 필요해요</h1>
-        <p className="mt-3 text-[14.5px] leading-relaxed event-copy">
+        <p className="mt-3 text-[14.5px] leading-relaxed text-muted">
           환경변수가 설정되지 않아 앱을 시작할 수 없어요. 아래 순서로 연결해 주세요.
         </p>
       </header>
 
-      <ol className="mt-6 space-y-3 text-[14px] leading-relaxed event-copy">
+      <ol className="mt-6 space-y-3 text-[14px] leading-relaxed text-muted">
         {[
           <>
             Supabase 프로젝트를 만들고 SQL Editor에서 <code>supabase/schema.sql</code> 전체를 실행해요.
@@ -51,9 +51,9 @@ export function SetupGuide() {
         ].map((step, i) => (
           <li
             key={i}
-            className="flex gap-3 rounded-2xl border event-panel p-4 backdrop-blur-md [&_code]:break-all [&_code]:rounded [&_code]:px-1.5 [&_code]:text-[12.5px]"
+            className="flex gap-3 panel p-4 [&_code]:break-all [&_code]:rounded [&_code]:bg-[#eceef0] [&_code]:px-1.5 [&_code]:text-[12.5px]"
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full event-tag text-[12px] font-bold">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-white text-[12px] font-bold">
               {i + 1}
             </span>
             <span className="min-w-0">{step}</span>
@@ -62,8 +62,8 @@ export function SetupGuide() {
       </ol>
 
       <section className="mt-8">
-        <p className="eyebrow event-accent">UI Preview</p>
-        <p className="mt-2 text-[13.5px] event-copy">
+        <p className="eyebrow">UI Preview</p>
+        <p className="mt-2 text-[13.5px] text-muted">
           연결 전에도 화면 디자인은 미리 볼 수 있어요. (실제 데이터·추첨 없음)
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -71,7 +71,7 @@ export function SetupGuide() {
             <a
               key={key}
               href={`/?demo=${key}`}
-              className="flex h-12 items-center justify-center rounded-xl border event-panel px-2 text-center text-[13.5px] font-semibold backdrop-blur-md transition"
+              className="flex h-12 items-center justify-center panel px-2 text-center text-[13.5px] font-semibold transition hover:bg-[#eceef0]"
             >
               {label}
             </a>
@@ -90,7 +90,7 @@ function demoImage(): Promise<Blob> {
 const back = (
   <a
     href="/"
-    className="mt-4 block text-center text-[13px] event-copy underline underline-offset-4"
+    className="mt-4 block text-center text-[13px] text-muted underline underline-offset-4"
   >
     설정 안내로 돌아가기
   </a>

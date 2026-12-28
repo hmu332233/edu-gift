@@ -65,15 +65,9 @@
   border-radius: 28px;
 }
 
-.admin-preview .result {
-  padding: 28px 14px;
-  background: #ffffff;
-  border-radius: 20px;
-  box-shadow:
-    0 0 0 1px rgba(23, 24, 26, 0.05),
-    0 12px 28px -14px rgba(23, 24, 26, 0.12);
+.admin-preview .letter {
+  padding: 16px 0 8px;
 }
-
-.admin-preview .pop {
-  font-size: 44px;
+.admin-preview .letter h1 {
+  font-size: 22px;
 }

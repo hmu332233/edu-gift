@@ -40,8 +40,8 @@ function cardPrint(black: boolean) {
   c.fillRect(0, 0, 660, 964)
   c.fillStyle = black ? '#dfdfdf' : '#1a1b1d'
   c.textAlign = 'center'
-  c.font = 'bold 72px "Apple SD Gothic Neo",sans-serif'
-  c.fillText('두구두구', 330, 505)
+  c.font = 'bold 72px "Pretendard Variable","Apple SD Gothic Neo",sans-serif'
+  c.fillText('EDU Gift', 330, 505)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   return texture

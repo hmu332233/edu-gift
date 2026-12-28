@@ -52,12 +52,11 @@ const coupon =
 <text x="330" y="652" font-size="26" font-family="monospace" text-anchor="middle">0000 0000 0000</text>
 <text x="330" y="695" fill="#666" font-family="sans-serif" font-size="19" text-anchor="middle">DEMO · 실제 사용 불가</text></svg>`)
 
-// The same geometric wordmark is used in both headers, independent of device fonts.
 function Wordmark({ black }: { black: boolean }) {
   return (
     <header>
-      {black && <small>DUGUDUGU // GIFTICON DROP</small>}
-      <h1 aria-label="두구두구">
+      {black && <small>EDU GIFT // GIFTICON DROP</small>}
+      <h1 aria-label="EDU Gift">
         <svg viewBox="0 0 232 60" aria-hidden="true">
           <defs>
             <linearGradient id="zp-silver" x2="1" y2=".24">
@@ -67,12 +66,9 @@ function Wordmark({ black }: { black: boolean }) {
               <stop offset="1" stopColor="#858688" />
             </linearGradient>
           </defs>
-          {[0, 118].map((x) => (
-            <g key={x} transform={`translate(${x},0)`} fill={black ? 'url(#zp-silver)' : 'currentColor'}>
-              <path d="M7 1H47V8H15V20H47V27H7ZM0 33H54V40H31V60H23V40H0Z" />
-              <path d="M64 1H106V11L104 28H114V35H91V60H83V35H59V28H96L98 8H64Z" />
-            </g>
-          ))}
+          <text x="116" y="49" textAnchor="middle" fontSize="55" fontWeight="700" letterSpacing="-2" fill={black ? 'url(#zp-silver)' : 'currentColor'}>
+            EDU Gift
+          </text>
         </svg>
       </h1>
       {black && <span>DROP 01</span>}
@@ -95,7 +91,7 @@ export function Result({ prize }: { prize: Prize }) {
           <img src={coupon} alt="데모 아메리카노 기프티콘" />
           <div className="zp-actions">
             <button onClick={() => modal.current?.showModal()}>크게 보기</button>
-            <a href={coupon} download="두구두구.svg">
+            <a href={coupon} download="edu-gift.svg">
               이미지 저장
             </a>
           </div>
@@ -449,7 +445,7 @@ function Pack({
                     if (node) node.inert = true
                   }}
                 >
-                  <div>두구두구</div>
+                  <div>EDU Gift</div>
                   <Result prize={pending} />
                 </div>
               )}
@@ -480,7 +476,7 @@ function Pack({
                 <span aria-hidden="true" className="zp-fold" />
                 <span aria-hidden="true" className="zp-body" />
                 <span className="sr-only">
-                  {black ? 'TEAM GIFTICON POUCH - 01 · SEALED DROP' : 'TEAR HERE'} 두구두구
+                  {black ? 'TEAM GIFTICON POUCH - 01 · SEALED DROP' : 'TEAR HERE'} EDU Gift
                 </span>
               </button>
             </div>

@@ -63,7 +63,7 @@ function MainApp() {
 
   const name = resolveDisplayName(session.user, status.email)
   const adminLink = status.is_admin ? (
-    <a href="/admin" className="mt-4 block text-center text-[13px] text-white/60 underline underline-offset-4 hover:text-amber-200">
+    <a href="/admin" className="mt-4 block text-center text-[13px] text-muted underline underline-offset-4 hover:text-ink">
       관리자 페이지
     </a>
   ) : null

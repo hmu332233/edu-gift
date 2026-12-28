@@ -95,16 +95,16 @@ export default function Gifticon({ label, loadImage }: Props) {
 
   return (
     <section aria-label="기프티콘">
-      <p className="break-words text-[18px] font-bold">{label?.trim() || '마음을 담은 작은 선물'}</p>
+      <p className="break-words text-[18px] font-bold tracking-[-0.03em]">{label?.trim() || '마음을 담은 작은 선물'}</p>
 
-      <div className="coupon-image mt-3 bg-white">
+      <div className="mt-3 overflow-hidden rounded-xl bg-white">
         {url ? (
           <button type="button" onClick={openZoom} className="block w-full" aria-label="기프티콘 크게 보기">
             <img src={url} alt="기프티콘 이미지" className="mx-auto block h-auto max-w-full" />
           </button>
         ) : error ? (
           <div className="px-3 py-8 text-center">
-            <p className="text-sm leading-relaxed text-neutral-600">
+            <p className="text-sm leading-relaxed text-muted">
               선물 이미지를 불러오지 못했어요.
               <br />
               {error}
@@ -112,14 +112,14 @@ export default function Gifticon({ label, loadImage }: Props) {
             <button
               type="button"
               onClick={() => setAttempt((n) => n + 1)}
-              className="mt-4 h-11 rounded-xl border border-pine/25 px-5 text-sm font-semibold"
+              className="mt-4 h-11 rounded-full border border-ink/15 px-5 text-sm font-semibold"
             >
               다시 불러오기
             </button>
           </div>
         ) : (
           <div className="flex h-56 items-center justify-center" role="status" aria-label="선물 이미지를 불러오는 중">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-pine/20 border-t-pine" />
+            <div className="h-7 w-7 animate-spin rounded-full border-2 border-ink/15 border-t-ink" />
           </div>
         )}
       </div>
@@ -128,11 +128,11 @@ export default function Gifticon({ label, loadImage }: Props) {
         <button type="button" className="btn-primary" disabled={!url} onClick={openZoom}>
           크게 보기
         </button>
-        <button type="button" className="btn-outline" disabled={!url} onClick={save}>
+        <button type="button" className="btn-secondary" disabled={!url} onClick={save}>
           {shareFile ? '이미지 저장 / 공유' : '이미지 저장하기'}
         </button>
       </div>
-      <p className="mt-3 text-center text-[12.5px] leading-relaxed text-neutral-600" aria-live="polite">
+      <p className="mt-3 text-center text-[12.5px] leading-relaxed text-muted" aria-live="polite">
         {saved ? '저장을 요청했어요. ' : ''}iPhone에서는 이미지를 길게 눌러 ‘사진 앱에 저장’을 선택할 수도 있어요.
       </p>
 
@@ -155,9 +155,9 @@ export default function Gifticon({ label, loadImage }: Props) {
               </div>
               <div className="border-t border-neutral-200 bg-white px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
                 <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
-                  <p className="text-[12.5px] text-neutral-500">매장에서 화면 밝기를 높여 보여 주세요.</p>
+                  <p className="text-[12.5px] text-muted">매장에서 화면 밝기를 높여 보여 주세요.</p>
                   <div
-                    className="flex shrink-0 overflow-hidden rounded-xl border border-pine/25"
+                    className="flex shrink-0 overflow-hidden rounded-full border border-ink/15"
                     role="group"
                     aria-label="확대 배율"
                   >
@@ -167,7 +167,7 @@ export default function Gifticon({ label, loadImage }: Props) {
                         type="button"
                         aria-pressed={scale === value}
                         onClick={() => setScale(value)}
-                        className={`h-11 min-w-[56px] px-3 text-sm font-semibold ${scale === value ? 'bg-neutral-900 text-white' : 'bg-white text-neutral-900'}`}
+                        className={`h-11 min-w-[56px] px-3 text-sm font-semibold ${scale === value ? 'bg-ink text-white' : 'bg-white text-ink'}`}
                       >
                         {value === 'original' ? '원본 크기' : value === 1 ? '화면 맞춤' : '확대 1.5x'}
                       </button>
