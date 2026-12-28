@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Session, User } from '@supabase/supabase-js'
+import type { Session } from '@supabase/supabase-js'
 import { BUCKET, supabase } from './supabase'
 import type { UnboxingTheme } from './theme'
 
@@ -29,6 +29,7 @@ export const DEFAULT_MESSAGE =
 const ERROR_MESSAGES: Record<string, string> = {
   NOT_AUTHENTICATED: '로그인이 필요해요. 다시 로그인해 주세요.',
   NOT_WHITELISTED: '초대 명단에서 계정을 찾지 못했어요.',
+  NOT_INVITED: '초대 명단에 없는 이메일이에요. 회사 이메일이 맞는지 확인해 주세요.',
   EVENT_CLOSED: '지금은 선물을 열 수 없어요. 이벤트가 열려 있는지 확인해 주세요.',
   NOT_ADMIN: '관리자만 할 수 있는 작업이에요.',
   EVENT_OPEN_LOCKED: '이벤트가 열려 있는 동안에는 변경할 수 없어요. 먼저 마감해 주세요.',
@@ -37,12 +38,22 @@ const ERROR_MESSAGES: Record<string, string> = {
   CONFIRM_MISMATCH: '확인 문구가 일치하지 않아요.',
 }
 
+const AUTH_MESSAGES: Record<string, string> = {
+  otp_expired: '인증번호가 맞지 않거나 만료됐어요.',
+  over_email_send_rate_limit: '메일 요청이 많아요. 잠시 후 다시 시도해 주세요.',
+  over_request_rate_limit: '요청이 많아요. 잠시 후 다시 시도해 주세요.',
+  email_address_invalid: '이메일 주소를 확인해 주세요.',
+  validation_failed: '이메일 주소를 확인해 주세요.',
+}
+
 export function errorMessage(error: unknown): string {
   const e = error as { message?: string; hint?: string; code?: string } | null
   const raw = e?.message ?? ''
   for (const key of Object.keys(ERROR_MESSAGES)) {
     if (raw.includes(key)) return e?.hint ? `${ERROR_MESSAGES[key]} (${e.hint})` : ERROR_MESSAGES[key]
   }
+  if (e?.code && AUTH_MESSAGES[e.code]) return AUTH_MESSAGES[e.code]
+  if (/^Error sending/i.test(raw)) return '인증번호 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.'
   if (e?.code === '23503') return '참여 기록과 연결되어 있어 삭제할 수 없어요.'
   if (e?.code === '23505') return '이미 등록된 항목이에요.'
   if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'
@@ -67,14 +78,13 @@ export async function downloadGifticon(path: string): Promise<Blob> {
   return data
 }
 
-export async function signInWithGoogle(): Promise<void> {
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: window.location.origin + window.location.pathname,
-      queryParams: { prompt: 'select_account' },
-    },
-  })
+export async function requestCode(email: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithOtp({ email })
+  if (error) throw error
+}
+
+export async function verifyCode(email: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
   if (error) throw error
 }
 
@@ -102,11 +112,4 @@ export function useSession(): { session: Session | null; loading: boolean } {
     }
   }, [])
   return { session, loading }
-}
-
-/** Google 프로필 이름 → 이메일 앞부분 */
-export function resolveDisplayName(user: User | null, email: string): string {
-  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>
-  const google = [meta.full_name, meta.name].find((v): v is string => typeof v === 'string' && v.trim() !== '')
-  return google?.trim() || email.split('@')[0]
 }

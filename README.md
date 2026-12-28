@@ -1,6 +1,6 @@
 # gift-for-team
 
-초대된 팀원이 Google 로그인 후 선물을 열어 연말 편지와 기프티콘을 받는 이벤트 웹앱입니다.
+초대된 팀원이 이메일 인증번호로 로그인해 선물을 열어 연말 편지와 기프티콘을 받는 이벤트 웹앱입니다.
 
 ## 1. Supabase 설정
 
@@ -9,7 +9,9 @@
    ```sql
    insert into public.admins (email) values ('you@example.com') on conflict do nothing;
    ```
-3. **Authentication → Providers**에서 **Google**을 활성화하고, **Email 가입은 비활성화**합니다.
+3. **Authentication → Providers**에서 **Email**만 활성화합니다. **Confirm email**은 켜고, 인증번호는 **6자리 · 600초**로 설정합니다.
+   - **SMTP**: 발송 서비스(Resend 등)를 연결합니다. Supabase 기본 메일은 팀원에게 발송되지 않습니다.
+   - **Emails**: Confirm signup, Magic Link 템플릿에 [`supabase/email-otp.html`](supabase/email-otp.html)을 넣습니다.
 4. **Authentication → URL Configuration**의 Site URL과 Redirect URLs에 배포 주소, `/admin`, 로컬(`http://localhost:5471/**`)을 등록합니다.
 5. **Authentication → Hooks → Before User Created**에서 `public.hook_allow_invited_only`를 활성화합니다.
 

@@ -6,17 +6,16 @@ import {
   downloadGifticon,
   errorMessage,
   getMyStatus,
-  resolveDisplayName,
-  signInWithGoogle,
+  requestCode,
   signOut,
   useSession,
+  verifyCode,
   type MyStatus,
   type Participation,
 } from './lib/api'
-import { detectInApp } from './lib/inapp'
-import { isConfigured, signupRejected } from './lib/supabase'
+import { isConfigured } from './lib/supabase'
 import { normalizeUnboxingTheme } from './lib/theme'
-import { InAppScreen, LoginScreen, NoticeScreen, ResultScreen, UnboxingScreen } from './screens/Screens'
+import { LoginScreen, NoticeScreen, ResultScreen, UnboxingScreen } from './screens/Screens'
 import { Demo, SetupGuide } from './screens/Setup'
 
 export default function App() {
@@ -54,14 +53,12 @@ function MainApp() {
 
   if (loading) return <Spinner />
   if (!session) {
-    if (detectInApp(navigator.userAgent)) return <InAppScreen />
-    if (signupRejected) return <NoticeScreen kind="not-invited" onSignOut={signInWithGoogle} />
-    return <LoginScreen onLogin={signInWithGoogle} />
+    return <LoginScreen onRequest={requestCode} onVerify={verifyCode} />
   }
   if (error) return <NoticeScreen kind="error" detail={error} onRetry={load} onSignOut={signOut} />
   if (!status) return <Spinner />
 
-  const name = resolveDisplayName(session.user, status.email)
+  const name = status.email.split('@')[0]
   const adminLink = status.is_admin ? (
     <a href="/admin" className="mt-4 block text-center text-[13px] text-muted underline underline-offset-4 hover:text-ink">
       관리자 페이지

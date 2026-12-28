@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Spinner } from '../components/Letter'
-import { errorMessage, getMyStatus, signInWithGoogle, signOut, useSession, type MyStatus } from '../lib/api'
-import { detectInApp } from '../lib/inapp'
-import { signupRejected } from '../lib/supabase'
-import { InAppScreen, LoginScreen, NoticeScreen } from '../screens/Screens'
+import { errorMessage, getMyStatus, requestCode, signOut, useSession, verifyCode, type MyStatus } from '../lib/api'
+import { LoginScreen, NoticeScreen } from '../screens/Screens'
 import { useAdminData } from './data'
 import GifticonsTab from './GifticonsTab'
 import OverviewTab from './OverviewTab'
@@ -44,11 +42,7 @@ export default function AdminApp() {
   const { data, error, reload } = useAdminData(isAdmin)
 
   if (loading) return <Spinner />
-  if (!session) {
-    if (detectInApp(navigator.userAgent)) return <InAppScreen />
-    if (signupRejected) return <NoticeScreen kind="not-invited" onSignOut={signInWithGoogle} />
-    return <LoginScreen onLogin={signInWithGoogle} />
-  }
+  if (!session) return <LoginScreen onRequest={requestCode} onVerify={verifyCode} />
   if (statusError) return <NoticeScreen kind="error" detail={statusError} onSignOut={signOut} />
   if (!status) return <Spinner />
 

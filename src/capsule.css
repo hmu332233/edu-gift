@@ -364,23 +364,64 @@
   line-height: 1.4;
   z-index: 4;
 }
-.cps-login {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  width: min(78vw, 248px);
-}
-.cps-login:disabled {
-  opacity: 0.6;
-}
-.cps-note {
+.cps-form {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(81.5% + 44px);
+  left: 50%;
+  top: min(71%, calc(100% - 216px));
+  translate: -50% 0;
+  display: grid;
+  gap: 10px;
+  width: min(82vw, 320px);
+  z-index: 4;
+}
+.cps-form input {
+  width: 100%;
+  height: 54px;
+  padding: 0 22px;
+  border-radius: 27px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px #17181a1f,
+    0 10px 24px -14px #17181a26;
+  font-size: 16px;
+  text-align: center;
+}
+.cps-form input::placeholder {
+  color: #6b6f75;
+}
+.cps-form .cps-code:not(:placeholder-shown) {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+}
+.cps-form p {
   color: #5c6066;
   font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cps-form p b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cps-form [role='alert'] {
+  color: #b42318;
+}
+.cps-form div {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+.cps-form div button {
+  min-height: 32px;
+  color: #5c6066;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cps-form div button:disabled {
+  text-decoration: none;
 }
 .cps-footer {
   position: absolute;
@@ -400,6 +441,11 @@
   color: var(--ink);
 }
 
+@media (max-height: 560px) {
+  .cps:has(.cps-form) :is(canvas, .cps-orb) {
+    display: none;
+  }
+}
 @media (max-height: 620px) {
   .cps {
     --card: min(78vw, 50dvh);

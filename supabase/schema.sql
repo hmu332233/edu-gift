@@ -2,11 +2,12 @@
 -- gift-for-team : Supabase 스키마 (단일 마이그레이션, 재실행 안전)
 -- Supabase Dashboard > SQL Editor 에 전체를 붙여넣고 실행하세요.
 --
--- [초기 관리자 등록] 이 파일 실행 후, 아래 문장을 본인 Google 계정 이메일로 바꿔 실행합니다.
+-- [초기 관리자 등록] 이 파일 실행 후, 아래 문장을 본인 이메일로 바꿔 실행합니다.
 --   insert into public.admins (email) values ('you@example.com') on conflict do nothing;
 -- 관리자 추가/삭제는 항상 SQL Editor 에서만 합니다(앱에서는 변경 불가).
 --
--- [보안 전제] Authentication > Providers 에서 Google 만 켜고 Email 가입은 끄세요.
+-- [보안 전제] Authentication > Providers 에서 Email 만 켜고 Confirm email 을 유지하세요.
+--   비밀번호 로그인은 끌 수 없으므로, 인증번호(otp)로 로그인한 세션만 인정합니다.
 --   모든 권한 판단은 JWT 의 email(소문자) 기준입니다.
 --
 -- [가입 제한] Authentication > Hooks > Before User Created 에서
@@ -77,7 +78,10 @@ returns text
 language sql stable
 set search_path = public
 as $$
-  select lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+  select case
+    when auth.jwt() -> 'amr' @> '[{"method": "otp"}]'::jsonb then lower(trim(coalesce(auth.jwt() ->> 'email', '')))
+    else ''
+  end;
 $$;
 
 create or replace function public.is_admin()

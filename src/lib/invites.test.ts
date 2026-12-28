@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseInvites } from './invites'
 import { validateImageMeta, MAX_IMAGE_BYTES } from './files'
-import { detectInApp } from './inapp'
 
 describe('parseInvites', () => {
   it('줄바꿈/쉼표 혼합, 대소문자·공백 정규화', () => {
@@ -35,18 +34,5 @@ describe('validateImageMeta', () => {
     expect(validateImageMeta('image/gif', 1000)).toMatch(/형식/)
     expect(validateImageMeta('image/jpeg', MAX_IMAGE_BYTES + 1)).toMatch(/5MB/)
     expect(validateImageMeta('image/jpeg', 0)).toMatch(/빈 파일/)
-  })
-})
-
-describe('detectInApp', () => {
-  it('인앱 브라우저 감지', () => {
-    expect(detectInApp('Mozilla/5.0 (iPhone) AppleWebKit Mobile KAKAOTALK 10.0')).toBe('카카오톡')
-    expect(detectInApp('Mozilla/5.0 (Linux; Android 14) Line/14.1.0')).toBe('LINE')
-    expect(detectInApp('Mozilla/5.0 (iPhone) Instagram 300.0')).toBe('Instagram')
-    expect(detectInApp('Mozilla/5.0 (Linux; Android 14; wv) Chrome/120 Mobile Safari')).toBe('앱 내 브라우저')
-  })
-  it('일반 브라우저는 통과', () => {
-    expect(detectInApp('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605 Version/17.0 Mobile Safari/604.1')).toBeNull()
-    expect(detectInApp('Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/131 Safari/537.36')).toBeNull()
   })
 })

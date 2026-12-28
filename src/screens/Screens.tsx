@@ -1,135 +1,142 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
 import CapsuleDemo from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
 import LetterCard, { Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
 import { DEFAULT_MESSAGE, DEFAULT_TITLE, errorMessage, type Participation } from '../lib/api'
-import { detectInApp, externalBrowserUrl } from '../lib/inapp'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
 
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 48 48" className="h-5 w-5 rounded-full bg-white p-[2px]" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"
-      />
-      <path
-        fill="#4285F4"
-        d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"
-      />
-      <path
-        fill="#34A853"
-        d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.5 42.6 14.6 48 24 48z"
-      />
-    </svg>
-  )
-}
+const CODE_LENGTH = 6
+const RESEND_SECONDS = 60
 
-/* ② 로그인 */
-export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> }) {
+/* ② 로그인: 이메일 → 메일로 받은 인증번호 */
+export function LoginScreen({
+  onRequest,
+  onVerify,
+}: {
+  onRequest: (email: string) => Promise<void>
+  onVerify: (email: string, code: string) => Promise<void>
+}) {
+  const [step, setStep] = useState<'email' | 'code'>('email')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const login = async () => {
+
+  useEffect(() => {
+    if (wait === 0) return
+    const id = window.setTimeout(() => setWait(wait - 1), 1000)
+    return () => window.clearTimeout(id)
+  }, [wait])
+
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return
     setBusy(true)
     setError(null)
     try {
-      await onLogin()
+      await action()
     } catch (e) {
       setError(errorMessage(e))
+    } finally {
       setBusy(false)
     }
   }
+  const address = email.trim().toLowerCase()
+  const send = () =>
+    run(async () => {
+      await onRequest(address)
+      setCode('')
+      setStep('code')
+      setWait(RESEND_SECONDS)
+    })
+  const verify = (value: string) =>
+    run(async () => {
+      try {
+        await onVerify(address, value)
+      } catch (e) {
+        setCode('')
+        throw e
+      }
+    })
+
   return (
     <ClosedCapsule title="EDU Gift" subtitle="한 해를 함께한 당신을 위한 선물">
-      <button type="button" className="cps-open cps-login" onClick={login} disabled={busy}>
-        <GoogleMark />
-        {busy ? 'Google로 이동하는 중…' : 'Google로 시작하기'}
-      </button>
-      {error ? (
-        <p className="cps-error" role="alert">
-          {error}
-        </p>
-      ) : (
-        <p className="cps-note">초대받은 Google 계정으로 열어 보세요.</p>
-      )}
-    </ClosedCapsule>
-  )
-}
-
-/* ① 인앱 브라우저 안내 */
-export function InAppScreen({
-  userAgent = navigator.userAgent,
-  url = window.location.href,
-}: {
-  userAgent?: string
-  url?: string
-}) {
-  const [copied, setCopied] = useState(false)
-  const appName = detectInApp(userAgent) ?? '앱 내 브라우저'
-  const external = externalBrowserUrl(userAgent, url)
-  const isIOS = /iPhone|iPad|iPod/i.test(userAgent)
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-    } catch {
-      const ta = document.createElement('textarea')
-      ta.value = url
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      document.execCommand('copy')
-      ta.remove()
-    }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 2500)
-  }
-
-  return (
-    <Shell>
-      <header className="pt-8 text-center">
-        <h1 className="text-[25px] font-bold leading-[1.35]">
-          다른 브라우저에서
-          <br />
-          열어 주세요
-        </h1>
-      </header>
-      <div className="flex flex-1 flex-col justify-center py-6">
-        <div className="panel p-6">
-          <p className="text-[15px] leading-[1.8] text-muted">
-            지금은 <strong>{appName}</strong> 안에서 열려 있어요. Google 정책상 앱 내
-            브라우저에서는 로그인이 차단돼요.
-          </p>
-          <ol className="mt-4 space-y-2 text-[14.5px] leading-relaxed text-muted">
-            <li>
-              1. 아래 <b>링크 복사</b>를 눌러요.
-            </li>
-            <li>2. {isIOS ? 'Safari' : 'Chrome'} 같은 기본 브라우저를 열어요.</li>
-            <li>3. 주소창에 붙여넣고 이동해요.</li>
-          </ol>
-          <p className="mt-4 text-[13px] leading-relaxed text-muted">
-            화면 구석의 ⋯ 또는 공유 메뉴에서 ‘{isIOS ? 'Safari로 열기' : '다른 브라우저로 열기'}’를 선택해도 돼요.
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-2.5">
-        <button type="button" className="btn-primary" onClick={copy} aria-live="polite">
-          {copied ? '링크를 복사했어요 ✓' : '링크 복사'}
+      <form
+        className="cps-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (step === 'email') void send()
+          else if (code.length === CODE_LENGTH) void verify(code)
+        }}
+      >
+        {step === 'email' ? (
+          <input
+            key="email"
+            type="email"
+            name="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            required
+            aria-label="회사 이메일"
+            placeholder="회사 이메일"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        ) : (
+          <input
+            key="code"
+            type="text"
+            name="code"
+            className="cps-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            aria-label="인증번호 6자리"
+            placeholder="인증번호 6자리"
+            value={code}
+            onChange={(e) => {
+              const next = e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH)
+              setCode(next)
+              if (next.length === CODE_LENGTH && next !== code) void verify(next)
+            }}
+          />
+        )}
+        <button type="submit" className="btn-primary" disabled={busy || (step === 'code' && code.length !== CODE_LENGTH)}>
+          {step === 'email' ? (busy ? '보내는 중…' : '인증번호 받기') : busy ? '확인하는 중…' : '확인'}
         </button>
-        {external ? (
-          <a className="btn-secondary" href={external}>
-            외부 브라우저로 열기
-          </a>
-        ) : null}
-      </div>
-    </Shell>
+        {error ? <p role="alert">{error}</p> : null}
+        {step === 'email' ? (
+          error ? null : <p>초대받은 이메일로 인증번호를 보내드려요.</p>
+        ) : (
+          <>
+            {error ? null : (
+              <p role="status">
+                <b>{address}</b>로 보냈어요.
+                <br />
+                PC에서 메일을 확인해도 돼요.
+              </p>
+            )}
+            <div>
+              <button type="button" disabled={busy || wait > 0} onClick={() => void send()}>
+                {wait > 0 ? `다시 받기 (${wait}초)` : '다시 받기'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setStep('email')
+                  setError(null)
+                }}
+              >
+                이메일 바꾸기
+              </button>
+            </div>
+          </>
+        )}
+      </form>
+    </ClosedCapsule>
   )
 }
 
@@ -200,7 +207,7 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
         계정을 찾지 못했어요
       </>
     ),
-    body: '이 선물은 초대받은 팀원분들께만 열려 있어요. 회사 계정 등 다른 Google 계정으로 다시 로그인하거나, 담당자에게 초대 여부를 확인해 주세요.',
+    body: '이 선물은 초대받은 팀원분들께만 열려 있어요. 회사 이메일로 다시 로그인하거나, 담당자에게 초대 여부를 확인해 주세요.',
   },
   'not-admin': {
     title: '관리자만 볼 수 있어요',

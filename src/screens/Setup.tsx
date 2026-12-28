@@ -2,7 +2,7 @@ import { DEFAULT_MESSAGE, DEFAULT_TITLE, type Participation } from '../lib/api'
 import { Shell } from '../components/Letter'
 import CapsuleDemo from '../components/CapsuleDemo'
 import ZipPackDemo from '../components/ZipPackDemo'
-import { InAppScreen, LoginScreen, NoticeScreen, ResultScreen } from './Screens'
+import { LoginScreen, NoticeScreen, ResultScreen } from './Screens'
 
 const DEMOS: [string, string][] = [
   ['capsule', '4️⃣ 기본 · 프로스트 글래스 캡슐'],
@@ -14,7 +14,6 @@ const DEMOS: [string, string][] = [
   ['not-invited', '비허용 이메일'],
   ['before', '오픈 전'],
   ['closed', '마감'],
-  ['inapp', '인앱 브라우저 안내'],
 ]
 
 /** 환경변수 미설정 시 보여 주는 설정 안내 화면 */
@@ -40,8 +39,7 @@ export function SetupGuide() {
             <code>insert into admins(email) values ('you@example.com');</code>
           </>,
           <>
-            Authentication → Providers에서 Google을 켜고, URL Configuration에 이 사이트 주소를 Redirect URL로
-            추가해요.
+            Authentication에서 Email 로그인과 SMTP를 설정하고, 메일 템플릿에 <code>supabase/email-otp.html</code>을 넣어요.
           </>,
           <>
             <code>.env.example</code>을 <code>.env</code>로 복사해 <code>VITE_SUPABASE_URL</code>,{' '}
@@ -113,9 +111,12 @@ export function Demo({ kind }: { kind: string }) {
     case 'black':
       return <ZipPackDemo variant="black" />
     case 'login':
-      return <LoginScreen onLogin={async () => window.alert('데모 모드에서는 로그인하지 않아요.')} />
-    case 'inapp':
-      return <InAppScreen userAgent="Mozilla/5.0 (iPhone) KAKAOTALK" />
+      return (
+        <LoginScreen
+          onRequest={async () => undefined}
+          onVerify={async () => window.alert('데모 모드에서는 로그인하지 않아요.')}
+        />
+      )
     case 'win':
     case 'lose':
       return (
