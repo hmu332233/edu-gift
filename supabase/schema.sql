@@ -1,0 +1,549 @@
+-- =============================================================================
+-- gift-for-team : Supabase 스키마 (단일 마이그레이션, 재실행 안전)
+-- Supabase Dashboard > SQL Editor 에 전체를 붙여넣고 실행하세요.
+--
+-- [초기 관리자 등록] 이 파일 실행 후, 아래 문장을 본인 Google 계정 이메일로 바꿔 실행합니다.
+--   insert into public.admins (email) values ('you@example.com') on conflict do nothing;
+-- 관리자 추가/삭제는 항상 SQL Editor 에서만 합니다(앱에서는 변경 불가).
+--
+-- [보안 전제] Authentication > Providers 에서 Google 만 켜고 Email 가입은 끄세요.
+--   모든 권한 판단은 JWT 의 email(소문자) 기준입니다.
+--
+-- [가입 제한] Authentication > Hooks > Before User Created 에서
+--   public.hook_allow_invited_only 를 켜면 초대받지 않은 계정은 가입되지 않습니다.
+-- =============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 1. 테이블
+-- ----------------------------------------------------------------------------
+create table if not exists public.admins (
+  email text primary key check (email = lower(trim(email)))
+);
+
+create table if not exists public.settings (
+  id               int primary key check (id = 1),
+  is_open          boolean not null default false,
+  event_title      text,
+  thanks_message   text,
+  first_come_count int not null default 5 check (first_come_count >= 0),
+  unboxing_theme   text not null default 'capsule' check (unboxing_theme in ('capsule', 'silver', 'black')),
+  updated_at       timestamptz not null default now()
+);
+
+create table if not exists public.whitelist (
+  email      text primary key check (email = lower(trim(email)) and email <> ''),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.gifticons (
+  id           uuid primary key default gen_random_uuid(),
+  storage_path text unique not null,
+  sha256       text unique not null,
+  label        text,
+  content_type text,
+  size_bytes   int,
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.participations (
+  email       text primary key references public.whitelist (email),
+  seq         int not null,
+  result      text check (result in ('win', 'lose')),
+  gifticon_id uuid unique references public.gifticons (id),
+  created_at  timestamptz default now()
+);
+
+create table if not exists public.audit_log (
+  id          bigint generated always as identity primary key,
+  actor_email text,
+  action      text,
+  detail      jsonb,
+  created_at  timestamptz default now()
+);
+
+insert into public.settings (id, event_title, thanks_message)
+values (
+  1,
+  '한 해를 함께한 당신에게',
+  E'올 한 해, 함께여서 든든했습니다.\n바쁜 날에도 서로를 챙겨 준 마음 덕분에\n우리의 한 해가 따뜻하게 채워졌어요.\n\n새해에도 건강하고 평안한 날들이 이어지길 바랍니다.'
+)
+on conflict (id) do nothing;
+
+-- ----------------------------------------------------------------------------
+-- 2. 헬퍼 함수
+-- ----------------------------------------------------------------------------
+create or replace function public.current_email()
+returns text
+language sql stable
+set search_path = public
+as $$
+  select lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+$$;
+
+create or replace function public.is_admin()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (select 1 from admins where email = public.current_email());
+$$;
+
+-- Storage 정책용: 로그인 사용자 본인에게 배정된 기프티콘 객체인지 확인
+create or replace function public.can_read_gifticon(p_object_name text)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from participations p
+    join gifticons g on g.id = p.gifticon_id
+    where p.email = public.current_email()
+      and g.storage_path = p_object_name
+  );
+$$;
+
+-- Storage 정책용: 이미 누군가에게 배정된 객체인지 확인(삭제 차단)
+create or replace function public.is_gifticon_assigned(p_object_name text)
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from participations p
+    join gifticons g on g.id = p.gifticon_id
+    where g.storage_path = p_object_name
+  );
+$$;
+
+create or replace function public.event_is_open()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select coalesce((select is_open from settings where id = 1), false);
+$$;
+
+-- 내부용: 참여 결과 JSON (seq/확률/수량 미포함)
+create or replace function public._participation_json(p_email text)
+returns jsonb
+language sql stable security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'result', p.result,
+    'gifticon_path', g.storage_path,
+    'gifticon_label', g.label,
+    'created_at', p.created_at
+  )
+  from participations p
+  left join gifticons g on g.id = p.gifticon_id
+  where p.email = p_email;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 3. 트리거 (이메일 정규화 / 오픈 중 잠금 / 설정 보호)
+-- ----------------------------------------------------------------------------
+create or replace function public.tg_normalize_email()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.email := lower(trim(new.email));
+  return new;
+end;
+$$;
+
+drop trigger if exists a_normalize_email on public.whitelist;
+create trigger a_normalize_email
+  before insert or update on public.whitelist
+  for each row execute function public.tg_normalize_email();
+
+drop trigger if exists a_normalize_email on public.admins;
+create trigger a_normalize_email
+  before insert or update on public.admins
+  for each row execute function public.tg_normalize_email();
+
+-- 오픈 중에는 명단/기프티콘 추가·수정·삭제 불가 (마감 후 가능)
+create or replace function public.tg_block_when_open()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if public.event_is_open() then
+    raise exception 'EVENT_OPEN_LOCKED'
+      using hint = '이벤트가 열려 있는 동안에는 초대 명단과 기프티콘을 변경할 수 없습니다. 먼저 마감하세요.';
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists b_block_when_open on public.whitelist;
+create trigger b_block_when_open
+  before insert or update or delete on public.whitelist
+  for each row execute function public.tg_block_when_open();
+
+drop trigger if exists b_block_when_open on public.gifticons;
+create trigger b_block_when_open
+  before insert or update or delete on public.gifticons
+  for each row execute function public.tg_block_when_open();
+
+-- 설정: updated_at 갱신, 진행 중/참여 기록이 있을 때 선착순 인원 변경 차단
+create or replace function public.tg_settings_guard()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if new.first_come_count is distinct from old.first_come_count
+     and (old.is_open or exists (select 1 from participations)) then
+    raise exception 'FIRST_COME_LOCKED'
+      using hint = '이벤트가 열려 있거나 참여 기록이 있으면 선착순 인원을 바꿀 수 없습니다.';
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists settings_guard on public.settings;
+create trigger settings_guard
+  before update on public.settings
+  for each row execute function public.tg_settings_guard();
+
+-- ----------------------------------------------------------------------------
+-- 4. RLS : 일반 사용자는 테이블 직접 접근 불가, 관리자만 관리 테이블 접근
+-- ----------------------------------------------------------------------------
+alter table public.admins         enable row level security;
+alter table public.settings       enable row level security;
+alter table public.whitelist      enable row level security;
+alter table public.gifticons      enable row level security;
+alter table public.participations enable row level security;
+alter table public.audit_log      enable row level security;
+
+revoke all on public.admins, public.settings, public.whitelist, public.gifticons,
+              public.participations, public.audit_log
+  from anon, authenticated;
+
+grant select on public.admins, public.settings, public.whitelist, public.gifticons,
+                public.participations, public.audit_log
+  to authenticated;
+grant insert, update, delete on public.whitelist to authenticated;
+grant insert, delete on public.gifticons to authenticated;
+grant update (label) on public.gifticons to authenticated;
+-- is_open 은 admin_set_open RPC 로만 변경 가능(컬럼 권한 미부여)
+grant update (event_title, thanks_message, first_come_count, unboxing_theme) on public.settings to authenticated;
+
+drop policy if exists admins_admin_select on public.admins;
+create policy admins_admin_select on public.admins
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists settings_admin_select on public.settings;
+create policy settings_admin_select on public.settings
+  for select to authenticated using (public.is_admin());
+drop policy if exists settings_admin_update on public.settings;
+create policy settings_admin_update on public.settings
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists whitelist_admin_select on public.whitelist;
+create policy whitelist_admin_select on public.whitelist
+  for select to authenticated using (public.is_admin());
+drop policy if exists whitelist_admin_insert on public.whitelist;
+create policy whitelist_admin_insert on public.whitelist
+  for insert to authenticated with check (public.is_admin());
+drop policy if exists whitelist_admin_update on public.whitelist;
+create policy whitelist_admin_update on public.whitelist
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists whitelist_admin_delete on public.whitelist;
+create policy whitelist_admin_delete on public.whitelist
+  for delete to authenticated using (public.is_admin());
+
+drop policy if exists gifticons_admin_select on public.gifticons;
+create policy gifticons_admin_select on public.gifticons
+  for select to authenticated using (public.is_admin());
+drop policy if exists gifticons_admin_insert on public.gifticons;
+create policy gifticons_admin_insert on public.gifticons
+  for insert to authenticated with check (public.is_admin());
+drop policy if exists gifticons_admin_update on public.gifticons;
+create policy gifticons_admin_update on public.gifticons
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists gifticons_admin_delete on public.gifticons;
+create policy gifticons_admin_delete on public.gifticons
+  for delete to authenticated using (public.is_admin());
+
+-- participations / audit_log : 관리자 조회만. 쓰기는 SECURITY DEFINER RPC 로만.
+drop policy if exists participations_admin_select on public.participations;
+create policy participations_admin_select on public.participations
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists audit_log_admin_select on public.audit_log;
+create policy audit_log_admin_select on public.audit_log
+  for select to authenticated using (public.is_admin());
+
+-- ----------------------------------------------------------------------------
+-- 5. RPC
+-- ----------------------------------------------------------------------------
+
+-- 내 상태 조회. seq / 확률 / 남은 수량은 절대 반환하지 않는다.
+-- phase: 'open' | 'before'(아직 아무도 참여하지 않은 닫힘) | 'closed'(참여 기록이 있는 닫힘)
+create or replace function public.get_my_status()
+returns jsonb
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_email    text := public.current_email();
+  v_settings settings%rowtype;
+  v_listed   boolean;
+begin
+  if v_email = '' then
+    raise exception 'NOT_AUTHENTICATED';
+  end if;
+
+  select * into v_settings from settings where id = 1;
+  v_listed := exists (select 1 from whitelist where email = v_email);
+
+  return jsonb_build_object(
+    'email', v_email,
+    'is_admin', exists (select 1 from admins where email = v_email),
+    'is_whitelisted', v_listed,
+    'is_open', coalesce(v_settings.is_open, false),
+    'phase', case
+               when coalesce(v_settings.is_open, false) then 'open'
+               when exists (select 1 from participations) then 'closed'
+               else 'before'
+             end,
+    'event_title', v_settings.event_title,
+    'thanks_message', v_settings.thanks_message,
+    'unboxing_theme', coalesce(v_settings.unboxing_theme, 'capsule'),
+    'participation', public._participation_json(v_email)
+  );
+end;
+$$;
+
+-- 선물 상자 열기 (1인 1회, 멱등, 완전 직렬화)
+create or replace function public.claim_gift()
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_email    text := public.current_email();
+  v_settings settings%rowtype;
+  v_done     int;
+  v_total    int;
+  v_remain   int;
+  v_result   text := 'lose';
+  v_gifticon uuid;
+begin
+  if v_email = '' then
+    raise exception 'NOT_AUTHENTICATED';
+  end if;
+
+  -- 동시 클릭 완전 직렬화
+  perform pg_advisory_xact_lock(7772026);
+
+  -- 멱등: 이미 참여했으면 기존 결과 반환(마감 후에도 조회 가능)
+  if exists (select 1 from participations where email = v_email) then
+    return public._participation_json(v_email);
+  end if;
+
+  if not exists (select 1 from whitelist where email = v_email) then
+    raise exception 'NOT_WHITELISTED';
+  end if;
+
+  select * into v_settings from settings where id = 1;
+  if not coalesce(v_settings.is_open, false) then
+    raise exception 'EVENT_CLOSED';
+  end if;
+
+  select count(*) into v_done from participations;
+  select count(*) into v_total from whitelist;
+  select count(*) into v_remain
+  from gifticons g
+  where not exists (select 1 from participations p where p.gifticon_id = g.id);
+
+  if v_done < v_settings.first_come_count and v_remain > 0 then
+    v_result := 'win';
+  elsif v_remain > 0 and random() * (v_total - v_done) < v_remain then
+    v_result := 'win';
+  end if;
+
+  if v_result = 'win' then
+    select g.id into v_gifticon
+    from gifticons g
+    where not exists (select 1 from participations p where p.gifticon_id = g.id)
+    order by random()
+    limit 1;
+  end if;
+
+  insert into participations (email, seq, result, gifticon_id)
+  values (v_email, v_done + 1, v_result, v_gifticon);
+
+  return public._participation_json(v_email);
+end;
+$$;
+
+-- 오픈/마감 전환
+create or replace function public.admin_set_open(p_is_open boolean)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_first     int;
+  v_gifticons int;
+  v_whitelist int;
+begin
+  if not public.is_admin() then
+    raise exception 'NOT_ADMIN';
+  end if;
+  if p_is_open is null then
+    raise exception 'INVALID_ARGUMENT';
+  end if;
+
+  perform pg_advisory_xact_lock(7772026);
+
+  select first_come_count into v_first from settings where id = 1;
+  select count(*) into v_gifticons from gifticons;
+  select count(*) into v_whitelist from whitelist;
+
+  if p_is_open then
+    if v_whitelist <= 0 then
+      raise exception 'OPEN_CHECK_FAILED' using hint = '초대 명단이 비어 있습니다.';
+    end if;
+    if v_gifticons < v_first then
+      raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 선착순 인원보다 적습니다.';
+    end if;
+    if v_gifticons > v_whitelist then
+      raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 초대 인원보다 많습니다.';
+    end if;
+  end if;
+
+  update settings set is_open = p_is_open where id = 1;
+
+  insert into audit_log (actor_email, action, detail)
+  values (
+    public.current_email(),
+    case when p_is_open then 'event_open' else 'event_close' end,
+    jsonb_build_object('gifticons', v_gifticons, 'whitelist', v_whitelist, 'first_come_count', v_first)
+  );
+
+  return jsonb_build_object('is_open', p_is_open);
+end;
+$$;
+
+-- 테스트 리셋: 닫힌 상태에서만, 'RESET' 확인 후 참여 기록 전체 삭제
+create or replace function public.admin_reset_event(p_confirm text)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_deleted int;
+begin
+  if not public.is_admin() then
+    raise exception 'NOT_ADMIN';
+  end if;
+  if p_confirm is distinct from 'RESET' then
+    raise exception 'CONFIRM_MISMATCH';
+  end if;
+
+  perform pg_advisory_xact_lock(7772026);
+
+  if public.event_is_open() then
+    raise exception 'EVENT_OPEN_LOCKED' using hint = '먼저 이벤트를 마감하세요.';
+  end if;
+
+  delete from participations where true;
+  get diagnostics v_deleted = row_count;
+
+  insert into audit_log (actor_email, action, detail)
+  values (public.current_email(), 'event_reset', jsonb_build_object('deleted_participations', v_deleted));
+
+  return jsonb_build_object('deleted', v_deleted);
+end;
+$$;
+
+-- 함수 실행 권한: 로그인 사용자만. 내부 함수는 직접 호출 불가.
+revoke all on function public.current_email()               from public, anon;
+revoke all on function public.is_admin()                    from public, anon;
+revoke all on function public.can_read_gifticon(text)       from public, anon;
+revoke all on function public.is_gifticon_assigned(text)    from public, anon;
+revoke all on function public.event_is_open()               from public, anon;
+revoke all on function public._participation_json(text)     from public, anon, authenticated;
+revoke all on function public.get_my_status()               from public, anon;
+revoke all on function public.claim_gift()                  from public, anon;
+revoke all on function public.admin_set_open(boolean)       from public, anon;
+revoke all on function public.admin_reset_event(text)       from public, anon;
+
+grant execute on function public.current_email()            to authenticated;
+grant execute on function public.is_admin()                 to authenticated;
+grant execute on function public.can_read_gifticon(text)    to authenticated;
+grant execute on function public.is_gifticon_assigned(text) to authenticated;
+grant execute on function public.event_is_open()            to authenticated;
+grant execute on function public.get_my_status()            to authenticated;
+grant execute on function public.claim_gift()               to authenticated;
+grant execute on function public.admin_set_open(boolean)    to authenticated;
+grant execute on function public.admin_reset_event(text)    to authenticated;
+
+create or replace function public.hook_allow_invited_only(event jsonb)
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  v_email text := lower(trim(coalesce(event -> 'user' ->> 'email', '')));
+begin
+  if exists (select 1 from public.whitelist where email = v_email)
+     or exists (select 1 from public.admins where email = v_email) then
+    return '{}'::jsonb;
+  end if;
+  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'NOT_INVITED'));
+end;
+$$;
+
+revoke all on function public.hook_allow_invited_only(jsonb) from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.hook_allow_invited_only(jsonb) to supabase_auth_admin;
+
+-- ----------------------------------------------------------------------------
+-- 6. Storage : private bucket 'gifticons'
+-- ----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('gifticons', 'gifticons', false, 5242880, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- 관리자: 조회 / 업로드(닫힌 동안만) / 삭제(닫힌 동안 + 미배정 객체만)
+drop policy if exists gifticons_admin_read on storage.objects;
+create policy gifticons_admin_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'gifticons' and public.is_admin());
+
+drop policy if exists gifticons_admin_upload on storage.objects;
+create policy gifticons_admin_upload on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'gifticons' and public.is_admin() and not public.event_is_open());
+
+drop policy if exists gifticons_admin_remove on storage.objects;
+create policy gifticons_admin_remove on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'gifticons'
+    and public.is_admin()
+    and not public.event_is_open()
+    and not public.is_gifticon_assigned(name)
+  );
+
+-- 일반 사용자: participations 에서 본인에게 배정된 기프티콘 객체만 다운로드
+drop policy if exists gifticons_owner_read on storage.objects;
+create policy gifticons_owner_read on storage.objects
+  for select to authenticated
+  using (bucket_id = 'gifticons' and public.can_read_gifticon(name));
