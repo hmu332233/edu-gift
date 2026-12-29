@@ -2,6 +2,10 @@
 
 초대된 팀원이 이메일 인증번호로 로그인해 선물을 열어 연말 편지와 기프티콘을 받는 이벤트 웹앱입니다.
 
+<p align="center">
+  <img src="docs/demo.gif" width="320" alt="캡슐을 열면 당첨 결과와 기프티콘이 나오는 화면" />
+</p>
+
 ## 1. Supabase 설정
 
 1. **SQL Editor**에서 [`supabase/schema.sql`](supabase/schema.sql) 전체를 실행합니다.
