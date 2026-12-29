@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { errorMessage, type Participation } from '../lib/api'
+import { YEAR_END_FORTUNES } from '../lib/fortune'
 import '../zip-pack.css'
 import type { ZipStage, Variant } from './ZipPackStage'
 
@@ -102,8 +103,7 @@ export function Result({ prize }: { prize: Prize }) {
         </article>
       ) : (
         <article className="zp-empty">
-          <span>EMPTY</span>
-          <p>이번 팩은 비어 있어요.</p>
+          <p>{YEAR_END_FORTUNES[typeof prize === 'number' ? prize % YEAR_END_FORTUNES.length : 0]}</p>
         </article>
       )}
     </div>

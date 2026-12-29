@@ -5,6 +5,7 @@ import Gifticon from '../components/Gifticon'
 import ResultCard, { ResultConfetti, Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
 import { errorMessage, type Participation } from '../lib/api'
+import { pickFortune } from '../lib/fortune'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
 
 const CODE_LENGTH = 6
@@ -174,12 +175,13 @@ export function ResultScreen({
   footer?: ReactNode
 }) {
   const path = participation.result === 'win' ? participation.gifticon_path : null
+  const fortune = path ? undefined : pickFortune(`${name}:${participation.created_at}`)
   const load = useCallback(() => loadImage(path ?? ''), [loadImage, path])
 
   return (
     <Shell className="justify-center">
       {settle && path ? <ResultConfetti /> : null}
-      <ResultCard name={name} settle={settle}>
+      <ResultCard name={name} fortune={fortune} settle={settle}>
         {path ? <Gifticon label={participation.gifticon_label} loadImage={load} /> : null}
       </ResultCard>
       {footer}

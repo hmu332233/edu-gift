@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { errorMessage, type Participation } from '../lib/api'
+import { YEAR_END_FORTUNES } from '../lib/fortune'
 import { CapsuleModel } from './Capsule'
 import type { CapsuleStage } from './CapsuleStage'
 import '../capsule.css'
@@ -57,8 +58,7 @@ function Result({ prize }: { prize: Prize }) {
   if (prize !== 'win')
     return (
       <article className="cps-card cps-empty">
-        <span>EMPTY</span>
-        <p>이번 캡슐은 비어 있어요</p>
+        <p>{YEAR_END_FORTUNES[0]}</p>
       </article>
     )
   return (

@@ -346,6 +346,8 @@
   align-items: center;
   gap: 18px;
   aspect-ratio: 0.8;
+  padding: 28px 24px;
+  text-align: center;
 }
 .cps-empty span {
   color: #a3a6ab;
@@ -355,9 +357,11 @@
   text-indent: 0.32em;
 }
 .cps-empty p {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
+  line-height: 1.65;
   letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 /* ---------- demo links ---------- */

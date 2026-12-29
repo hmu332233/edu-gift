@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { pickFortune } from '../lib/fortune'
 
 export function Shell({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
@@ -122,23 +123,23 @@ export function ResultConfetti() {
 interface ResultCardProps {
   name: string
   children?: ReactNode
+  fortune?: string
   settle?: boolean
 }
 
-export default function ResultCard({ name, children, settle = false }: ResultCardProps) {
+export default function ResultCard({ name, children, fortune, settle = false }: ResultCardProps) {
   return (
     <article className={settle ? 'letter letter-in' : 'letter'}>
       <h1>
         {name} 님,
         <br />
-        {children ? '선물에 당첨됐어요!' : '이번엔 비어 있어요'}
+        {children ? '선물에 당첨됐어요!' : '기프티콘 대신 연말 예언이 들었어요'}
       </h1>
       {children ? (
         <div className="panel letter-prize letter-hero">{children}</div>
       ) : (
         <div className="panel letter-empty letter-hero">
-          <span>EMPTY</span>
-          <p>기프티콘이 들어 있지 않아요</p>
+          <p>{fortune ?? pickFortune(name)}</p>
         </div>
       )}
     </article>

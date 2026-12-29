@@ -470,6 +470,8 @@
   align-items: center;
   aspect-ratio: 0.79;
   gap: 21px;
+  padding: 28px 24px;
+  text-align: center;
 }
 .zp-empty span {
   border: 1px solid #b3b5b7;
@@ -481,7 +483,9 @@
 }
 .zp-empty p {
   font-size: 17px;
+  line-height: 1.65;
   letter-spacing: -0.04em;
+  text-wrap: balance;
 }
 @media (max-height: 600px) {
   .zp[data-variant] nav {
