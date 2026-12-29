@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
 import CapsuleDemo from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
-import LetterCard, { ResultConfetti, Shell } from '../components/Letter'
+import ResultCard, { ResultConfetti, Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
-import { DEFAULT_MESSAGE, errorMessage, type Participation } from '../lib/api'
+import { errorMessage, type Participation } from '../lib/api'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
 
 const CODE_LENGTH = 6
@@ -62,7 +62,7 @@ export function LoginScreen({
     })
 
   return (
-    <ClosedCapsule title="EDU Gift" subtitle="한 해를 함께한 당신을 위한 선물">
+    <ClosedCapsule title="EDU Gift" subtitle="기프티콘 뽑기">
       <form
         className="cps-form"
         onSubmit={(e) => {
@@ -159,17 +159,15 @@ export function UnboxingScreen({
   return <CapsuleDemo name={name} onClaim={onClaim} onDone={onDone} footer={footer} />
 }
 
-/* ⑤ 당첨 카드 / ⑥ 연말 감사 카드 */
+/* ⑤ 당첨 / ⑥ 미당첨 */
 export function ResultScreen({
   name,
-  message,
   participation,
   loadImage,
   settle,
   footer,
 }: {
   name: string
-  message: string | null
   participation: Participation
   loadImage: (path: string) => Promise<Blob>
   settle?: boolean
@@ -180,14 +178,10 @@ export function ResultScreen({
 
   return (
     <Shell className="justify-center">
-      {settle ? <ResultConfetti /> : null}
-      <LetterCard
-        name={name}
-        message={message?.trim() || DEFAULT_MESSAGE}
-        settle={settle}
-      >
+      {settle && path ? <ResultConfetti /> : null}
+      <ResultCard name={name} settle={settle}>
         {path ? <Gifticon label={participation.gifticon_label} loadImage={load} /> : null}
-      </LetterCard>
+      </ResultCard>
       {footer}
     </Shell>
   )
@@ -214,22 +208,22 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
   before: {
     title: (
       <>
-        선물을 정성껏
+        아직
         <br />
-        준비하고 있어요
+        열리지 않았어요
       </>
     ),
-    body: '아직 선물이 열리기 전이에요. 안내받은 시간에 다시 찾아와 주세요.',
+    body: '안내받은 시간에 다시 찾아와 주세요.',
   },
   closed: {
     title: (
       <>
-        올해의 선물 이벤트가
+        이벤트가
         <br />
-        마무리되었어요
+        마감됐어요
       </>
     ),
-    body: '이벤트가 마감되어 지금은 선물을 열 수 없어요. 한 해 동안 함께해 주셔서 진심으로 고맙습니다. 따뜻한 연말 보내세요.',
+    body: '지금은 선물을 열 수 없어요.',
   },
   error: {
     title: (

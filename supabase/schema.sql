@@ -24,7 +24,6 @@ create table if not exists public.admins (
 create table if not exists public.settings (
   id               int primary key check (id = 1),
   is_open          boolean not null default false,
-  thanks_message   text,
   first_come_count int not null default 5 check (first_come_count >= 0),
   unboxing_theme   text not null default 'capsule' check (unboxing_theme in ('capsule', 'silver', 'black')),
   updated_at       timestamptz not null default now()
@@ -61,12 +60,7 @@ create table if not exists public.audit_log (
   created_at  timestamptz default now()
 );
 
-insert into public.settings (id, thanks_message)
-values (
-  1,
-  E'올 한 해, 함께여서 든든했습니다.\n바쁜 날에도 서로를 챙겨 준 마음 덕분에\n우리의 한 해가 따뜻하게 채워졌어요.\n\n새해에도 건강하고 평안한 날들이 이어지길 바랍니다.'
-)
-on conflict (id) do nothing;
+insert into public.settings (id) values (1) on conflict (id) do nothing;
 
 -- ----------------------------------------------------------------------------
 -- 2. 헬퍼 함수
@@ -239,7 +233,7 @@ grant insert, update, delete on public.whitelist to authenticated;
 grant insert, delete on public.gifticons to authenticated;
 grant update (label) on public.gifticons to authenticated;
 -- is_open 은 admin_set_open RPC 로만 변경 가능(컬럼 권한 미부여)
-grant update (thanks_message, first_come_count, unboxing_theme) on public.settings to authenticated;
+grant update (first_come_count, unboxing_theme) on public.settings to authenticated;
 
 drop policy if exists admins_admin_select on public.admins;
 create policy admins_admin_select on public.admins
@@ -320,7 +314,6 @@ begin
                when exists (select 1 from participations) then 'closed'
                else 'before'
              end,
-    'thanks_message', v_settings.thanks_message,
     'unboxing_theme', coalesce(v_settings.unboxing_theme, 'capsule'),
     'participation', public._participation_json(v_email)
   );

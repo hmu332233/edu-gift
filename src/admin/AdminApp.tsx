@@ -67,8 +67,8 @@ export default function AdminApp() {
       <header className="sticky top-0 z-20 border-b border-[#17181a]/[0.07] bg-white/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div>
-            <p className="admin-eyebrow">Year End Gift · Admin</p>
-            <h1 className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#17181a]">연말 선물 관리</h1>
+            <p className="admin-eyebrow">Admin</p>
+            <h1 className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#17181a]">EDU Gift 관리</h1>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             {data ? (

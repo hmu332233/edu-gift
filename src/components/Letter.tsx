@@ -121,21 +121,26 @@ export function ResultConfetti() {
 
 interface ResultCardProps {
   name: string
-  message: string
   children?: ReactNode
   settle?: boolean
 }
 
-export default function LetterCard({ name, message, children, settle = false }: ResultCardProps) {
+export default function ResultCard({ name, children, settle = false }: ResultCardProps) {
   return (
     <article className={settle ? 'letter letter-in' : 'letter'}>
       <h1>
         {name} 님,
         <br />
-        {children ? '선물에 당첨됐어요!' : '올해도 고생했어요!'}
+        {children ? '선물에 당첨됐어요!' : '이번엔 비어 있어요'}
       </h1>
-      {children ? <div className="panel letter-prize letter-hero">{children}</div> : null}
-      <p className={children ? 'panel letter-message' : 'panel letter-message letter-hero'}>{message}</p>
+      {children ? (
+        <div className="panel letter-prize letter-hero">{children}</div>
+      ) : (
+        <div className="panel letter-empty letter-hero">
+          <span>EMPTY</span>
+          <p>기프티콘이 들어 있지 않아요</p>
+        </div>
+      )}
     </article>
   )
 }

@@ -6,7 +6,6 @@ import type { UnboxingTheme } from '../lib/theme'
 export interface Settings {
   id: number
   is_open: boolean
-  thanks_message: string | null
   first_come_count: number
   unboxing_theme?: UnboxingTheme | null
   updated_at: string
@@ -86,7 +85,7 @@ export interface ChecklistItem {
   detail: string
 }
 
-/** admin_set_open 의 오픈 검증과 동일한 조건 + 안내용 항목 */
+/** admin_set_open 의 오픈 검증과 동일한 조건 */
 export function buildChecklist(data: AdminData): ChecklistItem[] {
   const w = data.whitelist.length
   const g = data.gifticons.length
@@ -95,15 +94,10 @@ export function buildChecklist(data: AdminData): ChecklistItem[] {
     { ok: w > 0, label: '초대 명단 등록', detail: `${w}명 등록됨` },
     { ok: g >= f, label: `기프티콘이 선착순 인원(${f}명) 이상`, detail: `${g}장 등록됨` },
     { ok: g <= w, label: '기프티콘이 초대 인원 이하', detail: `${g}장 / ${w}명` },
-    {
-      ok: Boolean(data.settings.thanks_message?.trim()),
-      label: '감사 메시지 작성',
-      detail: '설정 탭에서 편집',
-    },
   ]
 }
 
-export const canOpen = (data: AdminData) => buildChecklist(data).slice(0, 3).every((c) => c.ok)
+export const canOpen = (data: AdminData) => buildChecklist(data).every((c) => c.ok)
 
 export function formatTime(iso: string | null): string {
   if (!iso) return '-'
