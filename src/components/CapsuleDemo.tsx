@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { errorMessage, type Participation } from '../lib/api'
 import { CapsuleModel } from './Capsule'
 import type { CapsuleStage } from './CapsuleStage'
@@ -84,6 +84,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
   const [opening, setOpening] = useState(false)
   const [round, setRound] = useState(0)
   const [ready, setReady] = useState(false)
+  const [flipDir, setFlipDir] = useState<1 | -1>(1)
   const [error, setError] = useState<string | null>(null)
   const surface = useRef<HTMLCanvasElement>(null)
   const stage = useRef<CapsuleStage>()
@@ -243,7 +244,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
       }
       setOpening(true)
       navigator.vibrate?.([8, 46, 8, 46, 10])
-      void onClaim()
+      const claimPromise = onClaim()
         .then((p) => {
           if (!alive.current || !busy.current) return
           liveResult.current = p
@@ -253,12 +254,18 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
           if (alive.current) resetLive(e)
         })
       const snap = () => navigator.vibrate?.([22, 28, 10])
+      const onFlip = () => navigator.vibrate?.(14)
       if (stage.current) {
-        stage.current.play(snap, finish, () => {
-          stage.current?.dispose()
-          stage.current = undefined
-          setReady(false)
-        })
+        stage.current.play(
+          snap,
+          finish,
+          () => {
+            stage.current?.dispose()
+            stage.current = undefined
+            setReady(false)
+          },
+          { ready: claimPromise, onFlip, onDirection: setFlipDir },
+        )
       } else {
         timers.current.push(window.setTimeout(snap, 440), window.setTimeout(finish, 1140))
       }
@@ -274,12 +281,18 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     setOpening(true)
     navigator.vibrate?.([8, 46, 8, 46, 10])
     const snap = () => navigator.vibrate?.([22, 28, 10])
+    const onFlip = () => navigator.vibrate?.(14)
     if (stage.current) {
-      stage.current.play(snap, finish, () => {
-        stage.current?.dispose()
-        stage.current = undefined
-        setReady(false)
-      })
+      stage.current.play(
+        snap,
+        finish,
+        () => {
+          stage.current?.dispose()
+          stage.current = undefined
+          setReady(false)
+        },
+        { onFlip, onDirection: setFlipDir },
+      )
     } else {
       timers.current.push(window.setTimeout(snap, 440), window.setTimeout(finish, 1140))
     }
@@ -315,6 +328,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
   return (
     <div
       className="cps"
+      style={{ '--flip-dir': flipDir } as CSSProperties}
       data-state={closed ? (opening ? 'opening' : 'closed') : prize}
       data-webgl={ready}
       onPointerUpCapture={askMotion}

@@ -216,6 +216,8 @@
 
 /* ---------- result ---------- */
 .cps-card {
+  position: relative;
+  overflow: hidden;
   width: var(--card);
   padding: 14px;
   border-radius: 24px;
@@ -224,27 +226,66 @@
     0 0 0 1px #17181a0a,
     0 2px 6px #17181a0a,
     0 24px 48px -12px #17181a24;
-  animation: cps-pop 0.62s both;
-  animation-timing-function: linear(
-    0,
-    0.36 8%,
-    0.72 17%,
-    0.98 27%,
-    1.1 36%,
-    1.12 43%,
-    1.08 52%,
-    1.02 63%,
-    0.99 75%,
-    1
-  );
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: cps-land 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-@keyframes cps-pop {
-  from {
-    scale: 0.9;
-    opacity: 0.2;
+.cps-card::after {
+  content: '';
+  position: absolute;
+  inset: -45%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    transparent 34%,
+    rgba(255, 248, 232, 0.58) 47%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 246, 224, 0.42) 53%,
+    transparent 66%
+  );
+  transform: translate3d(-75%, 0, 0);
+  animation: cps-sheen 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
+}
+.cps-card > :not(dialog) {
+  animation: cps-content-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
+}
+@keyframes cps-land {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateY(calc(var(--flip-dir, 1) * -22deg)) scale(0.97);
   }
   20% {
     opacity: 1;
+  }
+  58% {
+    transform: perspective(1200px) rotateY(calc(var(--flip-dir, 1) * 1.4deg)) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateY(0deg) scale(1);
+  }
+}
+@keyframes cps-sheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(-65%, 0, 0);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(85%, 0, 0);
+  }
+}
+@keyframes cps-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 .cps-card img {

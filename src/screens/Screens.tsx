@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
 import CapsuleDemo from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
-import LetterCard, { Shell } from '../components/Letter'
+import LetterCard, { ResultConfetti, Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
 import { DEFAULT_MESSAGE, errorMessage, type Participation } from '../lib/api'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
@@ -180,6 +180,7 @@ export function ResultScreen({
 
   return (
     <Shell className="justify-center">
+      {settle ? <ResultConfetti /> : null}
       <LetterCard
         name={name}
         message={message?.trim() || DEFAULT_MESSAGE}
