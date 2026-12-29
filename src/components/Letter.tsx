@@ -22,13 +22,12 @@ export function Spinner({ label = '불러오는 중이에요' }: { label?: strin
 
 interface ResultCardProps {
   name: string
-  title: string
   message: string
   children?: ReactNode
   settle?: boolean
 }
 
-export default function LetterCard({ name, title, message, children, settle = false }: ResultCardProps) {
+export default function LetterCard({ name, message, children, settle = false }: ResultCardProps) {
   return (
     <article className={settle ? 'letter letter-in' : 'letter'}>
       <h1>
@@ -37,10 +36,7 @@ export default function LetterCard({ name, title, message, children, settle = fa
         {children ? '선물에 당첨됐어요!' : '올해도 고생했어요!'}
       </h1>
       {children ? <div className="panel letter-prize">{children}</div> : null}
-      <section className="panel letter-message">
-        <h2>{title}</h2>
-        <p>{message}</p>
-      </section>
+      <p className="panel letter-message">{message}</p>
     </article>
   )
 }

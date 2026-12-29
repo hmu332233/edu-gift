@@ -6,7 +6,6 @@ import type { UnboxingTheme } from '../lib/theme'
 export interface Settings {
   id: number
   is_open: boolean
-  event_title: string | null
   thanks_message: string | null
   first_come_count: number
   unboxing_theme?: UnboxingTheme | null
@@ -97,8 +96,8 @@ export function buildChecklist(data: AdminData): ChecklistItem[] {
     { ok: g >= f, label: `기프티콘이 선착순 인원(${f}명) 이상`, detail: `${g}장 등록됨` },
     { ok: g <= w, label: '기프티콘이 초대 인원 이하', detail: `${g}장 / ${w}명` },
     {
-      ok: Boolean(data.settings.event_title?.trim() && data.settings.thanks_message?.trim()),
-      label: '이벤트 제목 · 감사 메시지 작성',
+      ok: Boolean(data.settings.thanks_message?.trim()),
+      label: '감사 메시지 작성',
       detail: '설정 탭에서 편집',
     },
   ]

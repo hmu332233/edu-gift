@@ -16,13 +16,11 @@ export interface MyStatus {
   is_whitelisted: boolean
   is_open: boolean
   phase: 'open' | 'before' | 'closed'
-  event_title: string | null
   thanks_message: string | null
   unboxing_theme?: UnboxingTheme | null
   participation: Participation | null
 }
 
-export const DEFAULT_TITLE = '한 해를 함께한 당신에게'
 export const DEFAULT_MESSAGE =
   '올 한 해, 함께여서 든든했습니다.\n바쁜 날에도 서로를 챙겨 준 마음 덕분에\n우리의 한 해가 따뜻하게 채워졌어요.\n\n새해에도 건강하고 평안한 날들이 이어지길 바랍니다.'
 

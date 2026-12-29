@@ -1,4 +1,4 @@
-import { DEFAULT_MESSAGE, DEFAULT_TITLE, type Participation } from '../lib/api'
+import { DEFAULT_MESSAGE, type Participation } from '../lib/api'
 import { Shell } from '../components/Letter'
 import CapsuleDemo from '../components/CapsuleDemo'
 import ZipPackDemo from '../components/ZipPackDemo'
@@ -122,7 +122,6 @@ export function Demo({ kind }: { kind: string }) {
       return (
         <ResultScreen
           name="홍길동"
-          title={DEFAULT_TITLE}
           message={DEFAULT_MESSAGE}
           participation={fixed(kind)}
           loadImage={demoImage}

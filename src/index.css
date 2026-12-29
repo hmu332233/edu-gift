@@ -112,21 +112,13 @@
 .letter-message {
   margin-top: 14px;
   padding: 26px 20px;
-}
-h1 + .letter-message {
-  margin-top: 24px;
-}
-.letter-message h2 {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
-.letter-message p {
-  margin-top: 12px;
   color: #5c6066;
   font-size: 15px;
   line-height: 1.8;
   white-space: pre-wrap;
+}
+h1 + .letter-message {
+  margin-top: 24px;
 }
 .letter-in > * {
   animation: letter-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;

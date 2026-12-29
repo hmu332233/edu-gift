@@ -4,7 +4,7 @@ import CapsuleDemo from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
 import LetterCard, { Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
-import { DEFAULT_MESSAGE, DEFAULT_TITLE, errorMessage, type Participation } from '../lib/api'
+import { DEFAULT_MESSAGE, errorMessage, type Participation } from '../lib/api'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
 
 const CODE_LENGTH = 6
@@ -162,7 +162,6 @@ export function UnboxingScreen({
 /* ⑤ 당첨 카드 / ⑥ 연말 감사 카드 */
 export function ResultScreen({
   name,
-  title,
   message,
   participation,
   loadImage,
@@ -170,7 +169,6 @@ export function ResultScreen({
   footer,
 }: {
   name: string
-  title: string | null
   message: string | null
   participation: Participation
   loadImage: (path: string) => Promise<Blob>
@@ -184,7 +182,6 @@ export function ResultScreen({
     <Shell className="justify-center">
       <LetterCard
         name={name}
-        title={title?.trim() || DEFAULT_TITLE}
         message={message?.trim() || DEFAULT_MESSAGE}
         settle={settle}
       >

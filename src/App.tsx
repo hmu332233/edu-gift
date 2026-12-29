@@ -70,7 +70,6 @@ function MainApp() {
     return (
       <ResultScreen
         name={name}
-        title={status.event_title}
         message={status.thanks_message}
         participation={status.participation}
         loadImage={downloadGifticon}

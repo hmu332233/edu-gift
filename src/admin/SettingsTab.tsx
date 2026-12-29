@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import LetterCard from '../components/Letter'
-import { DEFAULT_MESSAGE, DEFAULT_TITLE, errorMessage } from '../lib/api'
+import { DEFAULT_MESSAGE, errorMessage } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { normalizeUnboxingTheme, UNBOXING_THEMES, type UnboxingTheme } from '../lib/theme'
 import type { TabProps } from './data'
@@ -8,7 +8,6 @@ import type { TabProps } from './data'
 export default function SettingsTab({ data, reload }: TabProps) {
   const { settings } = data
   const savedTheme = normalizeUnboxingTheme(settings.unboxing_theme)
-  const [title, setTitle] = useState(settings.event_title ?? '')
   const [message, setMessage] = useState(settings.thanks_message ?? '')
   const [firstCome, setFirstCome] = useState(String(settings.first_come_count))
   const [theme, setTheme] = useState<UnboxingTheme>(savedTheme)
@@ -22,7 +21,6 @@ export default function SettingsTab({ data, reload }: TabProps) {
   const firstComeNum = Number(firstCome)
   const firstComeValid = Number.isInteger(firstComeNum) && firstComeNum >= 0
   const dirty =
-    title !== (settings.event_title ?? '') ||
     message !== (settings.thanks_message ?? '') ||
     firstComeNum !== settings.first_come_count ||
     theme !== savedTheme
@@ -33,7 +31,6 @@ export default function SettingsTab({ data, reload }: TabProps) {
     setError(null)
     setNotice(null)
     const patch: Record<string, unknown> = {
-      event_title: title.trim(),
       thanks_message: message.trim(),
       unboxing_theme: theme,
     }
@@ -62,15 +59,11 @@ export default function SettingsTab({ data, reload }: TabProps) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-6">
         <section className="admin-card space-y-4">
-          <h2 className="text-lg font-bold tracking-[-0.025em] text-[#17181a]">카드 내용</h2>
-          <div>
-            <label htmlFor="event-title" className="text-sm font-semibold text-[#17181a]">이벤트 제목</label>
-            <input id="event-title" className="admin-input mt-1" value={title} maxLength={60} placeholder={DEFAULT_TITLE} onChange={(e) => setTitle(e.target.value)} />
-          </div>
+          <h2 className="text-lg font-bold tracking-[-0.025em] text-[#17181a]">이벤트 설정</h2>
           <div>
             <label htmlFor="thanks-message" className="text-sm font-semibold text-[#17181a]">감사 메시지</label>
             <textarea id="thanks-message" className="admin-input mt-1 h-44 leading-relaxed" value={message} maxLength={600} placeholder={DEFAULT_MESSAGE} onChange={(e) => setMessage(e.target.value)} />
-            <p className="mt-1 text-xs text-[#5c6066]">모든 참여자의 카드에 똑같이 보여요. 줄바꿈은 그대로 반영돼요. ({message.length}/600)</p>
+            <p className="mt-1 text-xs text-[#5c6066]">당첨 여부와 상관없이 결과 화면에서 모두에게 보여요. 줄바꿈은 그대로 반영돼요. ({message.length}/600)</p>
           </div>
           <div>
             <label htmlFor="first-come" className="block text-sm font-semibold text-[#17181a]">선착순 확정 인원</label>
@@ -166,7 +159,7 @@ export default function SettingsTab({ data, reload }: TabProps) {
         <p className="admin-eyebrow mb-3">실시간 미리보기</p>
         <div className="admin-preview p-3 sm:p-4">
           <div className="mx-auto max-w-[360px]">
-            <LetterCard name="홍길동" title={title.trim() || DEFAULT_TITLE} message={message.trim() || DEFAULT_MESSAGE} />
+            <LetterCard name="홍길동" message={message.trim() || DEFAULT_MESSAGE} />
           </div>
         </div>
         <p className="mt-2 text-xs text-[#5c6066]">당첨자의 화면에는 기프티콘이 먼저 보이고, 그 아래에 감사 메시지가 표시돼요.</p>
