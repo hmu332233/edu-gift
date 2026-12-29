@@ -12,8 +12,7 @@
 3. **Authentication → Providers**에서 **Email**만 활성화합니다. **Confirm email**은 켜고, 인증번호는 **6자리 · 600초**로 설정합니다.
    - **SMTP**: 발송 서비스(Resend 등)를 연결합니다. Supabase 기본 메일은 팀원에게 발송되지 않습니다.
    - **Emails**: Confirm signup, Magic Link 템플릿에 [`supabase/email-otp.html`](supabase/email-otp.html)을 넣습니다.
-4. **Authentication → URL Configuration**의 Site URL과 Redirect URLs에 배포 주소, `/admin`, 로컬(`http://localhost:5471/**`)을 등록합니다.
-5. **Authentication → Hooks → Before User Created**에서 `public.hook_allow_invited_only`를 활성화합니다.
+4. **Authentication → Hooks → Before User Created**에서 `public.hook_allow_invited_only`를 활성화합니다.
 
 ## 2. 로컬 실행
 

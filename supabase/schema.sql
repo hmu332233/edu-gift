@@ -152,6 +152,7 @@ $$;
 create or replace function public.tg_normalize_email()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.email := lower(trim(new.email));
@@ -480,6 +481,9 @@ revoke all on function public.can_read_gifticon(text)       from public, anon;
 revoke all on function public.is_gifticon_assigned(text)    from public, anon;
 revoke all on function public.event_is_open()               from public, anon;
 revoke all on function public._participation_json(text)     from public, anon, authenticated;
+revoke all on function public.tg_normalize_email()          from public, anon, authenticated;
+revoke all on function public.tg_block_when_open()          from public, anon, authenticated;
+revoke all on function public.tg_settings_guard()           from public, anon, authenticated;
 revoke all on function public.get_my_status()               from public, anon;
 revoke all on function public.claim_gift()                  from public, anon;
 revoke all on function public.admin_set_open(boolean)       from public, anon;
