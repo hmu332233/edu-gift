@@ -81,6 +81,11 @@ function MainApp() {
       관리자 페이지
     </a>
   ) : null
+  const logoutBtn = (
+    <button type="button" onClick={() => void signOut()}>
+      로그아웃
+    </button>
+  )
 
   const choiceConfig =
     status.draw_mode === 'choice'
@@ -113,6 +118,7 @@ function MainApp() {
                 결과로 돌아가기
               </button>
               {adminLink}
+              {logoutBtn}
             </>
           }
         />
@@ -131,6 +137,7 @@ function MainApp() {
               캡슐 다시 보기
             </button>
             {adminLink}
+            {logoutBtn}
           </>
         }
       />
@@ -140,7 +147,14 @@ function MainApp() {
     return <NoticeScreen kind="not-invited" email={status.email} onSignOut={signOut} footer={adminLink} />
   }
   if (!status.is_open) {
-    return <NoticeScreen kind={status.phase === 'closed' ? 'closed' : 'before'} onRetry={load} footer={adminLink} />
+    return (
+      <NoticeScreen
+        kind={status.phase === 'closed' ? 'closed' : 'before'}
+        onRetry={load}
+        onSignOut={signOut}
+        footer={adminLink}
+      />
+    )
   }
 
   return (
@@ -152,7 +166,12 @@ function MainApp() {
       loadImage={downloadGifticon}
       onDone={handleDone}
       onRefreshStatus={load}
-      footer={adminLink}
+      footer={
+        <>
+          {adminLink}
+          {logoutBtn}
+        </>
+      }
     />
   )
 }
