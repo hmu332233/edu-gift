@@ -74,70 +74,70 @@ export function LoginScreen({
           else if (code.length === CODE_LENGTH) void verify(code)
         }}
       >
-        {step === 'email' ? (
-          <input
-            key="email"
-            type="email"
-            name="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            required
-            aria-label="회사 이메일"
-            placeholder="회사 이메일"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        ) : (
-          <input
-            key="code"
-            type="text"
-            name="code"
-            className="cps-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            aria-label="인증번호 6자리"
-            placeholder="인증번호 6자리"
-            value={code}
-            onChange={(e) => {
-              const next = e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH)
-              setCode(next)
-              if (next.length === CODE_LENGTH && next !== code) void verify(next)
-            }}
-          />
-        )}
-        <button type="submit" className="btn-primary" disabled={busy || (step === 'code' && code.length !== CODE_LENGTH)}>
-          {step === 'email' ? (busy ? '보내는 중…' : '인증번호 받기') : busy ? '확인하는 중…' : '확인'}
-        </button>
-        {error ? <p role="alert">{error}</p> : null}
-        {step === 'email' ? (
-          error ? null : <p>초대받은 이메일로 인증번호를 보내드려요.</p>
-        ) : (
-          <>
-            {error ? null : (
-              <p role="status">
-                <b>{address}</b>로 보냈어요.
-                <br />
-                PC에서 메일을 확인해도 돼요.
-              </p>
-            )}
-            <div>
-              <button type="button" disabled={busy || wait > 0} onClick={() => void send()}>
-                {wait > 0 ? `다시 받기 (${wait}초)` : '다시 받기'}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setStep('email')
-                  setError(null)
-                }}
-              >
-                이메일 바꾸기
-              </button>
-            </div>
-          </>
-        )}
+        <div key={step} className="cps-step-in">
+          {step === 'email' ? (
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              required
+              aria-label="회사 이메일"
+              placeholder="회사 이메일"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          ) : (
+            <input
+              type="text"
+              name="code"
+              className="cps-code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              aria-label="인증번호 6자리"
+              placeholder="인증번호 6자리"
+              value={code}
+              onChange={(e) => {
+                const next = e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH)
+                setCode(next)
+                if (next.length === CODE_LENGTH && next !== code) void verify(next)
+              }}
+            />
+          )}
+          <button type="submit" className="btn-primary" disabled={busy || (step === 'code' && code.length !== CODE_LENGTH)}>
+            {step === 'email' ? (busy ? '보내는 중…' : '인증번호 받기') : busy ? '확인하는 중…' : '확인'}
+          </button>
+          {error ? <p role="alert">{error}</p> : null}
+          {step === 'email' ? (
+            error ? null : <p>초대받은 이메일로 인증번호를 보내드려요.</p>
+          ) : (
+            <>
+              {error ? null : (
+                <p role="status">
+                  <b>{address}</b>로 보냈어요.
+                  <br />
+                  PC에서 메일을 확인해도 돼요.
+                </p>
+              )}
+              <div>
+                <button type="button" disabled={busy || wait > 0} onClick={() => void send()}>
+                  {wait > 0 ? `다시 받기 (${wait}초)` : '다시 받기'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setStep('email')
+                    setError(null)
+                  }}
+                >
+                  이메일 바꾸기
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </form>
     </ClosedCapsule>
   )
@@ -306,17 +306,17 @@ export function NoticeScreen({
   return (
     <Shell>
       <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
-        <div className="page-capsule">
+        <div className="page-capsule ui-rise">
           <CapsuleModel />
         </div>
-        <h1 className="mt-10 text-[24px] font-bold leading-[1.4] tracking-[-0.035em]">{notice.title}</h1>
-        <p className="mt-4 text-balance text-[15px] leading-[1.75] text-muted">{notice.body}</p>
-        {detail ? <p className="mt-3 break-words text-[13px] text-danger">{detail}</p> : null}
+        <h1 className="ui-rise ui-rise-1 mt-10 text-[24px] font-bold leading-[1.4] tracking-[-0.035em]">{notice.title}</h1>
+        <p className="ui-rise ui-rise-2 mt-4 text-balance text-[15px] leading-[1.75] text-muted">{notice.body}</p>
+        {detail ? <p className="ui-rise ui-rise-2 mt-3 break-words text-[13px] text-danger">{detail}</p> : null}
         {email ? (
-          <p className="mt-5 break-all rounded-full bg-[#eceef0] px-4 py-2 text-[13px] text-muted">로그인한 계정 · {email}</p>
+          <p className="ui-rise ui-rise-3 mt-5 break-all rounded-full bg-[#eceef0] px-4 py-2 text-[13px] text-muted">로그인한 계정 · {email}</p>
         ) : null}
       </div>
-      <div className="grid gap-2.5">
+      <div className="ui-rise ui-rise-3 grid gap-2.5">
         {onRetry ? (
           <button type="button" className="btn-primary" onClick={onRetry}>
             다시 확인하기

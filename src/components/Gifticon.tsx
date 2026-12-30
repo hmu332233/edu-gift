@@ -102,10 +102,11 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
         <div className={`cps-stage ${items.length > 1 ? 'cps-stage-multi' : ''}`}>
           {url ? (
             <img
+              key={safeIndex}
               src={url}
               alt={label || `기프티콘 ${safeIndex + 1}`}
               onClick={openZoom}
-              className="cursor-zoom-in"
+              className="cps-gift-img cursor-zoom-in"
             />
           ) : error ? (
             <div className="px-3 py-8 text-center">
@@ -172,17 +173,18 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
               role="dialog"
               aria-modal="true"
               aria-label="기프티콘 크게 보기"
-              className="fixed inset-0 z-50 flex flex-col bg-white"
+              className="cps-zoom-dialog fixed inset-0 z-50 flex flex-col bg-white"
             >
               <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-white pt-[env(safe-area-inset-top)]">
                 <img
+                  key={safeIndex}
                   src={url}
                   alt="기프티콘 이미지"
-                  className="mx-auto block h-auto max-w-none"
+                  className="cps-zoom-img mx-auto block h-auto max-w-none"
                   style={{ width: scale === 'original' ? 'auto' : scale === 1 ? '100%' : '150%' }}
                 />
               </div>
-              <div className="border-t border-neutral-200 bg-white px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+              <div className="cps-zoom-bar border-t border-neutral-200 bg-white px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
                 {items.length > 1 ? (
                   <div className="mb-3 flex justify-center gap-1.5">
                     {items.map((_, i) => (

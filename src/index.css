@@ -204,9 +204,32 @@
     transform: translate3d(85%, 0, 0);
   }
 }
+.ui-rise {
+  animation: ui-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ui-rise-1 {
+  animation-delay: 0.06s;
+}
+.ui-rise-2 {
+  animation-delay: 0.13s;
+}
+.ui-rise-3 {
+  animation-delay: 0.2s;
+}
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .letter-in > *,
-  .letter-in .letter-hero::after {
+  .letter-in .letter-hero::after,
+  .ui-rise {
     animation: none !important;
   }
 }

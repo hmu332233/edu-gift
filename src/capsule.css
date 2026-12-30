@@ -71,6 +71,21 @@
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
 }
+.cps[data-state='closed'] h1 {
+  animation: cps-text-rise 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
+}
+.cps[data-state='closed'] header p {
+  animation: cps-text-rise 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.09s both;
+}
+.cps[data-state='closed'] .cps-choice-cards {
+  animation: cps-ui-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.cps[data-state='closed'] .cps-open {
+  animation: cps-ui-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+.cps[data-state='closed'] .cps-footer {
+  animation: cps-ui-rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.26s both;
+}
 .cps:is([data-state='win'], [data-state='empty']) h1 {
   top: max(calc(env(safe-area-inset-top) + 26px), 7.5%);
   font-size: 21px;
@@ -86,9 +101,47 @@
   font-weight: 500;
   letter-spacing: -0.02em;
 }
-.cps.cps-result-in header p.cps-result-sub,
+/* 카드 착지 직후 주변 텍스트·컨트롤이 카드의 감속 리듬(power3.out)에 맞춰 순차 등장한다.
+   .cps-card 본체는 0.00px 정합을 위해 절대 이동/스케일하지 않는다. */
+.cps.cps-result-in header h1 {
+  animation: cps-text-settle-down 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+.cps.cps-result-in header p.cps-result-sub {
+  animation: cps-text-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.cps.cps-result-in .cps-fortune-stage p {
+  animation: cps-text-rise 0.66s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.cps.cps-result-in .cps-actions > :nth-child(1) {
+  animation: cps-ui-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.cps.cps-result-in .cps-actions > :nth-child(2) {
+  animation: cps-ui-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.21s both;
+}
+.cps.cps-result-in .cps-pager {
+  animation: cps-ui-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
 .cps.cps-result-in .cps-result-hint {
-  animation: cps-meta-fade 0.42s cubic-bezier(0.2, 0.85, 0.25, 1) 0.08s both;
+  animation: cps-text-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+.cps.cps-result-in .cps-footer {
+  animation: cps-ui-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
+}
+/* 재방문/결과로 돌아가기 등 3D 착지 없이 바로 결과 화면이 열릴 때도 부드럽게 등장 */
+.cps.cps-result:not(.cps-result-in) header h1 {
+  animation: cps-text-settle-down 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
+}
+.cps.cps-result:not(.cps-result-in) header p.cps-result-sub {
+  animation: cps-text-rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+.cps.cps-result:not(.cps-result-in) .cps-card {
+  animation: cps-card-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+.cps.cps-result:not(.cps-result-in) .cps-result-hint {
+  animation: cps-text-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+.cps.cps-result:not(.cps-result-in) .cps-footer {
+  animation: cps-ui-rise 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
 }
 .cps-result-hint {
   position: absolute;
@@ -101,13 +154,88 @@
   line-height: 1.5;
   text-wrap: balance;
   pointer-events: none;
+  animation: cps-ui-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes cps-meta-fade {
+@keyframes cps-text-settle-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+@keyframes cps-text-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+    filter: blur(3.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+@keyframes cps-ui-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes cps-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes cps-img-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cps-zoom-fade {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes cps-zoom-img {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cps-zoom-bar {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -555,6 +683,19 @@
   border-radius: calc(var(--card) * 0.024);
   background: transparent;
 }
+.cps-gift-img {
+  animation: cps-img-swap 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.cps-zoom-dialog {
+  animation: cps-zoom-fade 0.22s ease-out both;
+}
+.cps-zoom-img {
+  animation: cps-zoom-img 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cps-zoom-bar {
+  animation: cps-zoom-bar 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
 .cps-actions {
   display: flex;
   flex-shrink: 0;
@@ -684,6 +825,12 @@
   gap: 10px;
   width: min(82vw, 320px);
   z-index: 4;
+  animation: cps-ui-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+.cps-form > .cps-step-in {
+  display: grid;
+  gap: 10px;
+  animation: cps-ui-rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .cps-form input {
   width: 100%;
@@ -718,20 +865,21 @@
 }
 .cps-form [role='alert'] {
   color: #b42318;
+  animation: cps-ui-rise 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.cps-form div {
+.cps-form .cps-step-in > div {
   display: flex;
   justify-content: center;
   gap: 20px;
 }
-.cps-form div button {
+.cps-form .cps-step-in > div button {
   min-height: 32px;
   color: #5c6066;
   font-size: 13px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.cps-form div button:disabled {
+.cps-form .cps-step-in > div button:disabled {
   text-decoration: none;
 }
 .cps-footer {
