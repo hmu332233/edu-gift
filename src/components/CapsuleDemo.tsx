@@ -484,9 +484,7 @@ export default function CapsuleDemo({
       : '기프티콘 대신 연말 예언이 들었어요'
     : hasChoice
       ? '어떤 캡슐을 열어볼까요?'
-      : name
-        ? `${name} 님의 선물`
-        : '01 / 01'
+      : '01 / 01'
 
   function pickChoice(next: CapsuleChoice) {
     if (opening || next === choice) return

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage, type ParticipationGifticon } from '../lib/api'
 import { extensionFor } from '../lib/files'
@@ -76,38 +76,15 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
     }
   }, [zoom])
 
-  // 모바일에서 파일 공유 시트를 쓸 수 있으면 저장 버튼이 공유 시트를 연다
-  const shareFile = useMemo(() => {
-    if (!blob) return null
-    const touch = window.matchMedia?.('(pointer: coarse)').matches
-    if (!touch || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return null
-    const suffix = items.length > 1 ? `-${safeIndex + 1}` : ''
-    const file = new File([blob], `gifticon${suffix}.${extensionFor(blob.type)}`, { type: blob.type })
-    try {
-      return navigator.canShare({ files: [file] }) ? file : null
-    } catch {
-      return null
-    }
-  }, [blob, items.length, safeIndex])
-
   const openZoom = useCallback(() => {
     setScale(1)
     setZoom(true)
   }, [])
 
-  const save = useCallback(async () => {
+  const save = useCallback(() => {
     if (!blob || !url) return
     const suffix = items.length > 1 ? `-${safeIndex + 1}` : ''
     const filename = `gifticon${suffix}.${extensionFor(blob.type)}`
-    if (shareFile) {
-      try {
-        await navigator.share({ files: [shareFile] })
-        setSaved(true)
-        return
-      } catch (e) {
-        if ((e as DOMException)?.name === 'AbortError') return
-      }
-    }
     const a = document.createElement('a')
     a.href = url
     a.download = filename
@@ -115,7 +92,7 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
     a.click()
     a.remove()
     setSaved(true)
-  }, [blob, url, shareFile, items.length, safeIndex])
+  }, [blob, url, items.length, safeIndex])
 
   const label = current?.label?.trim() || ''
 
@@ -124,14 +101,12 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
       <InteractiveCard aria-label={label || '기프티콘'}>
         <div className={`cps-stage ${items.length > 1 ? 'cps-stage-multi' : ''}`}>
           {url ? (
-            <button
-              type="button"
+            <img
+              src={url}
+              alt={label || `기프티콘 ${safeIndex + 1}`}
               onClick={openZoom}
-              className="flex h-full w-full items-center justify-center"
-              aria-label="기프티콘 크게 보기"
-            >
-              <img src={url} alt={label || `기프티콘 ${safeIndex + 1}`} />
-            </button>
+              className="cursor-zoom-in"
+            />
           ) : error ? (
             <div className="px-3 py-8 text-center">
               <p className="text-sm leading-relaxed text-muted">
@@ -178,15 +153,18 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
             크게 보기
           </button>
           <button type="button" className="cps-btn-primary" disabled={!url} onClick={save}>
-            {shareFile ? '저장 / 공유' : items.length > 1 ? `${safeIndex + 1}번 저장` : '이미지 저장'}
+            {items.length > 1 ? `${safeIndex + 1}번 저장` : '이미지 저장'}
           </button>
         </div>
       </InteractiveCard>
-      <p className="cps-result-hint" aria-live="polite">
-        {saved ? '저장을 요청했어요. ' : ''}
-        {items.length > 1 ? `총 ${items.length}장 당첨 · ` : ''}
-        {label ? `${label} · ` : ''}iPhone은 이미지를 길게 눌러 저장할 수 있어요.
-      </p>
+      {saved || items.length > 1 || label ? (
+        <p className="cps-result-hint" aria-live="polite">
+          {saved ? '이미지를 다운로드했어요. ' : ''}
+          {items.length > 1 ? `총 ${items.length}장 당첨` : ''}
+          {items.length > 1 && label ? ' · ' : ''}
+          {label}
+        </p>
+      ) : null}
 
       {zoom && url
         ? createPortal(
@@ -241,9 +219,14 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
                     ))}
                   </div>
                 </div>
-                <button type="button" className="btn-primary" onClick={() => setZoom(false)}>
-                  닫기
-                </button>
+                <div className="flex gap-2">
+                  <button type="button" className="btn-secondary flex-1" onClick={() => setZoom(false)}>
+                    닫기
+                  </button>
+                  <button type="button" className="btn-primary flex-1" onClick={save}>
+                    {items.length > 1 ? `${safeIndex + 1}번 저장` : '이미지 저장'}
+                  </button>
+                </div>
               </div>
             </div>,
             document.body,

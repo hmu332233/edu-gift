@@ -741,14 +741,20 @@
   bottom: max(14px, env(safe-area-inset-bottom));
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 18px;
   z-index: 4;
 }
-.cps-footer a {
+.cps-footer a,
+.cps-footer button {
   margin-top: 0;
   color: #7a7d82;
   font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-.cps-footer a:hover {
+.cps-footer a:hover,
+.cps-footer button:hover {
   color: var(--ink);
 }
 

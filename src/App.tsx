@@ -39,6 +39,7 @@ function MainApp() {
   const [status, setStatus] = useState<MyStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fresh, setFresh] = useState(false)
+  const [replay, setReplay] = useState(false)
   const [preloadedImage, setPreloadedImage] = useState<Blob | null>(null)
   const userId = session?.user.id
 
@@ -55,12 +56,14 @@ function MainApp() {
   }, [])
 
   useEffect(() => {
+    setReplay(false)
     if (userId) load()
     else setStatus(null)
   }, [userId, load])
 
   const handleDone = useCallback((p: Participation, blob?: Blob | null) => {
     setFresh(true)
+    setReplay(false)
     setPreloadedImage(blob ?? null)
     setStatus((prev) => (prev ? { ...prev, participation: p } : prev))
   }, [])
@@ -79,25 +82,6 @@ function MainApp() {
     </a>
   ) : null
 
-  // 이미 참여한 사람은 언박싱 없이, 마감 후에도 결과를 바로 본다.
-  if (status.participation) {
-    return (
-      <ResultScreen
-        name={name}
-        participation={status.participation}
-        loadImage={downloadGifticon}
-        initialImage={preloadedImage}
-        settle={fresh}
-        footer={adminLink}
-      />
-    )
-  }
-  if (!status.is_whitelisted) {
-    return <NoticeScreen kind="not-invited" email={status.email} onSignOut={signOut} footer={adminLink} />
-  }
-  if (!status.is_open) {
-    return <NoticeScreen kind={status.phase === 'closed' ? 'closed' : 'before'} onRetry={load} footer={adminLink} />
-  }
   const choiceConfig =
     status.draw_mode === 'choice'
       ? {
@@ -108,6 +92,56 @@ function MainApp() {
           chanceRewardCount: status.chance_reward_count ?? 2,
         }
       : null
+
+  // 이미 참여한 사람은 결과를 바로 보되, 원하면 캡슐 화면으로 돌아가 다시 열어볼 수 있다.
+  if (status.participation) {
+    const saved = status.participation
+    if (replay) {
+      return (
+        <UnboxingScreen
+          theme={normalizeUnboxingTheme(status.unboxing_theme)}
+          name={name}
+          choiceConfig={
+            choiceConfig ? { ...choiceConfig, guaranteedAvailable: true, chanceAvailable: true } : null
+          }
+          onClaim={() => Promise.resolve(saved)}
+          loadImage={downloadGifticon}
+          onDone={handleDone}
+          footer={
+            <>
+              <button type="button" onClick={() => setReplay(false)}>
+                결과로 돌아가기
+              </button>
+              {adminLink}
+            </>
+          }
+        />
+      )
+    }
+    return (
+      <ResultScreen
+        name={name}
+        participation={saved}
+        loadImage={downloadGifticon}
+        initialImage={preloadedImage}
+        settle={fresh}
+        footer={
+          <>
+            <button type="button" onClick={() => setReplay(true)}>
+              캡슐 다시 보기
+            </button>
+            {adminLink}
+          </>
+        }
+      />
+    )
+  }
+  if (!status.is_whitelisted) {
+    return <NoticeScreen kind="not-invited" email={status.email} onSignOut={signOut} footer={adminLink} />
+  }
+  if (!status.is_open) {
+    return <NoticeScreen kind={status.phase === 'closed' ? 'closed' : 'before'} onRetry={load} footer={adminLink} />
+  }
 
   return (
     <UnboxingScreen
