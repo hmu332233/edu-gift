@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { errorMessage, type CapsuleChoice, type Participation } from '../lib/api'
 import { pickFortune, YEAR_END_FORTUNES } from '../lib/fortune'
-import { playFlip, playLand, playPop, playTwist, prefetchSounds, unlockSound } from '../lib/sound'
+import { playFlip, playLand, playPop, playSelect, playTwist, prefetchSounds, unlockSound } from '../lib/sound'
 import { CapsuleModel } from './Capsule'
 import type { CapsuleStage } from './CapsuleStage'
 import InteractiveCard from './InteractiveCard'
@@ -462,21 +462,30 @@ export default function CapsuleDemo({
     stage.current?.twist(0)
     stage.current?.tilt(0, 0)
   }
-  const subtitle = hasChoice
-    ? choice === 'guaranteed'
-      ? name
-        ? `${name} 님 · 100% 확정 선물`
-        : '100% 확정 선물'
+  const subtitle = !closed
+    ? prize === 'win'
+      ? '선물에 당첨됐어요!'
+      : '기프티콘 대신 연말 예언이 들었어요'
+    : hasChoice
+      ? '어떤 캡슐을 열어볼까요?'
       : name
-        ? `${name} 님 · 확률로 스페셜 선물 도전`
-        : '확률로 스페셜 선물 도전'
-    : name
-      ? `${name} 님의 선물`
-      : '01 / 01'
+        ? `${name} 님의 선물`
+        : '01 / 01'
+
+  function pickChoice(next: CapsuleChoice) {
+    if (opening || next === choice) return
+    unlockSound()
+    if (!reduced()) {
+      navigator.vibrate?.(8)
+      playSelect(next)
+    }
+    setChoice(next)
+    setError(null)
+  }
 
   return (
     <div
-      className={`cps ${hasChoice ? 'cps-has-choice' : ''}`}
+      className={`cps ${hasChoice ? 'cps-has-choice' : ''} ${!closed ? 'cps-result cps-result-in' : ''}`}
       style={{ '--flip-dir': flipDir } as CSSProperties}
       data-state={closed ? (opening ? 'opening' : 'closed') : prize}
       data-variant={hasChoice ? choice : 'guaranteed'}
@@ -489,7 +498,7 @@ export default function CapsuleDemo({
       <div className="cps-measure" aria-hidden="true" />
       <header>
         <h1>EDU Gift</h1>
-        <p>{subtitle}</p>
+        <p className={!closed ? 'cps-result-sub' : undefined}>{subtitle}</p>
       </header>
       <canvas aria-hidden="true" ref={surface} />
       <main aria-live="polite">
@@ -521,41 +530,39 @@ export default function CapsuleDemo({
               <CapsuleModel />
             </button>
             {choiceConfig ? (
-              <div className="cps-choice" role="radiogroup" aria-label="캡슐 선택">
+              <div className="cps-choice-cards" role="radiogroup" aria-label="캡슐 선택">
                 <button
                   type="button"
                   role="radio"
+                  className="cps-pick cps-pick-guaranteed"
                   aria-checked={choice === 'guaranteed'}
                   disabled={opening || !choiceConfig.guaranteedAvailable}
-                  onClick={() => {
-                    unlockSound()
-                    setChoice('guaranteed')
-                    setError(null)
-                  }}
+                  onClick={() => pickChoice('guaranteed')}
                 >
-                  <i className="cps-dot cps-dot-pearl" aria-hidden="true" />
-                  <span>{choiceConfig.guaranteedLabel}</span>
-                  {!choiceConfig.guaranteedAvailable ? <small>소진됨</small> : null}
+                  <span className="cps-pick-orb cps-pick-orb-pearl" aria-hidden="true" />
+                  <span className="cps-pick-text">
+                    <strong>{choiceConfig.guaranteedLabel}</strong>
+                    <small>{choiceConfig.guaranteedAvailable ? '100% 무조건 당첨' : '소진됨'}</small>
+                  </span>
                 </button>
                 <button
                   type="button"
                   role="radio"
+                  className="cps-pick cps-pick-chance"
                   aria-checked={choice === 'chance'}
                   disabled={opening || !choiceConfig.chanceAvailable}
-                  onClick={() => {
-                    unlockSound()
-                    setChoice('chance')
-                    setError(null)
-                  }}
+                  onClick={() => pickChoice('chance')}
                 >
-                  <i className="cps-dot cps-dot-obsidian" aria-hidden="true" />
-                  <span>{choiceConfig.chanceLabel}</span>
-                  {!choiceConfig.chanceAvailable ? <small>소진됨</small> : null}
+                  <span className="cps-pick-orb cps-pick-orb-obsidian" aria-hidden="true" />
+                  <span className="cps-pick-text">
+                    <strong>{choiceConfig.chanceLabel}</strong>
+                    <small>{choiceConfig.chanceAvailable ? '랜덤 확률 도전' : '소진됨'}</small>
+                  </span>
                 </button>
               </div>
             ) : null}
             <button
-              className="cps-open"
+              className={`cps-open ${hasChoice && choice === 'chance' ? 'cps-open-chance' : ''}`}
               disabled={opening || allSoldOut}
               onPointerDown={unlockSound}
               onClick={open}

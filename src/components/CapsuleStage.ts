@@ -275,8 +275,183 @@ function capsule(env: T.Texture) {
   seamLight.position.y = seam + half * 0.55
   seamLight.renderOrder = 4
 
+  // Sculpted luxury dual-orbital ring system (primary brushed-gold anisotropic band + counter-orbiting hairline ring + luminous comet-trail orb)
+  // with exact analytic ray-sphere occlusion so back arcs never bleed through the capsule.
+  const orbitShared = {
+    sphereCenter: { value: new T.Vector3() },
+    sphereRadius: { value: 1.006 },
+    lightDir: { value: new T.Vector3(-0.6, 0.7, 0.4).normalize() },
+    time: { value: 0 },
+  }
+
+  const orbitMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    uniforms: {
+      opacity: { value: 0 },
+      sphereCenter: orbitShared.sphereCenter,
+      sphereRadius: orbitShared.sphereRadius,
+      lightDir: orbitShared.lightDir,
+      time: orbitShared.time,
+      isHairline: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vViewPos;
+      varying vec3 vViewNormal;
+      varying float vAngle;
+      void main() {
+        vAngle = atan(position.y, position.x);
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = mvPos.xyz;
+        vViewNormal = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }`,
+    fragmentShader: `
+      varying vec3 vViewPos;
+      varying vec3 vViewNormal;
+      varying float vAngle;
+      uniform float opacity, sphereRadius, time, isHairline;
+      uniform vec3 sphereCenter, lightDir;
+      void main() {
+        // Exact analytic ray-sphere occlusion in view space.
+        vec3 D = normalize(vViewPos);
+        float fragDist = length(vViewPos);
+        float tCenter = dot(sphereCenter, D);
+        float perpDist = length(sphereCenter - D * tCenter);
+        float occ = 1.0;
+        if (fragDist > tCenter) {
+          occ = smoothstep(sphereRadius - 0.012, sphereRadius + 0.018, perpDist);
+        }
+        if (occ < 0.01) discard;
+
+        // Depth-based richness: front arc gleams bright champagne-gold, outer wings deepen to burnished bronze.
+        float depthTone = smoothstep(-0.9, 0.9, vViewPos.z - sphereCenter.z);
+
+        vec3 N = normalize(vViewNormal);
+        vec3 V = -D;
+        vec3 H = normalize(lightDir + V);
+        float diff = clamp(dot(N, lightDir) * 0.5 + 0.5, 0.0, 1.0);
+        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 36.0);
+        float rim = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.0);
+
+        // Anisotropic studio reflection bands + subtle CNC micro-brushed shimmer.
+        float studioBands = 0.5 + 0.5 * sin(vAngle * 4.0 + time * 0.65);
+        float microBrush = 0.94 + 0.06 * sin(vAngle * 72.0);
+
+        // Luminous comet tail trailing smoothly behind the orbiting gold gem (at angle 0).
+        float trailAngle = fract(-vAngle / 6.2831853 + 1.0);
+        float comet = exp(-trailAngle * 6.5) * (1.0 - isHairline);
+        // Secondary traveling liquid-gold specular glint gliding smoothly around the band.
+        float glintPhase = fract((vAngle - time * 1.1) / 6.2831853 + 1.0);
+        float glint = exp(-pow(min(glintPhase, 1.0 - glintPhase) / 0.065, 2.0));
+
+        vec3 bronze   = vec3(0.46, 0.35, 0.19);
+        vec3 goldRich = vec3(0.86, 0.72, 0.42);
+        vec3 goldHigh = vec3(1.00, 0.95, 0.80);
+
+        vec3 col = mix(bronze, goldRich, clamp(diff * 0.65 + studioBands * 0.35, 0.0, 1.0) * mix(0.76, 1.08, depthTone));
+        col *= microBrush;
+        col += goldHigh * (spec * 0.85 + rim * 0.38 + glint * 0.55 + comet * 0.75);
+
+        float alphaBoost = mix(1.0, 0.58 + glint * 0.42, isHairline);
+        gl_FragColor = vec4(col, clamp(opacity * occ * alphaBoost, 0.0, 1.0));
+        #include <colorspace_fragment>
+      }`,
+  })
+
+  // Primary machined champagne-gold orbital band (slightly flattened cross-section via scale.z for crisp architectural bevel).
+  const orbitGroup = new T.Group()
+  orbitGroup.visible = false
+  orbitGroup.scale.setScalar(0.82)
+
+  const orbitRing = new T.Mesh(new T.TorusGeometry(1.24, 0.02, 24, 180), orbitMat)
+  orbitRing.scale.set(1, 1, 0.52)
+  orbitRing.rotation.set(pi * 0.42, 0.22, -0.18)
+  orbitRing.renderOrder = 4
+
+  // Counter-orbiting ultra-fine hairline outer ring for kinetic watchmaker depth.
+  const hairlineMat = orbitMat.clone()
+  hairlineMat.uniforms = {
+    opacity: { value: 0 },
+    sphereCenter: orbitShared.sphereCenter,
+    sphereRadius: orbitShared.sphereRadius,
+    lightDir: orbitShared.lightDir,
+    time: orbitShared.time,
+    isHairline: { value: 1 },
+  }
+  const hairlineRing = new T.Mesh(new T.TorusGeometry(1.37, 0.0065, 16, 180), hairlineMat)
+  hairlineRing.rotation.set(pi * 0.48, -0.26, 0.24)
+  hairlineRing.renderOrder = 4
+
+  // Luminous gold pearl + soft additive halo riding along the primary band at angle 0.
+  const gemMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    uniforms: {
+      opacity: { value: 0 },
+      sphereCenter: orbitShared.sphereCenter,
+      sphereRadius: orbitShared.sphereRadius,
+    },
+    vertexShader: `
+      varying vec3 vViewPos;
+      varying vec3 vNormal;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = mvPos.xyz;
+        vNormal = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }`,
+    fragmentShader: `
+      varying vec3 vViewPos;
+      varying vec3 vNormal;
+      uniform float opacity, sphereRadius;
+      uniform vec3 sphereCenter;
+      void main() {
+        vec3 D = normalize(vViewPos);
+        float fragDist = length(vViewPos);
+        float tCenter = dot(sphereCenter, D);
+        float perpDist = length(sphereCenter - D * tCenter);
+        float occ = 1.0;
+        if (fragDist > tCenter) {
+          occ = smoothstep(sphereRadius - 0.012, sphereRadius + 0.018, perpDist);
+        }
+        if (occ < 0.01) discard;
+        float core = clamp(dot(normalize(vNormal), -D), 0.0, 1.0);
+        vec3 col = mix(vec3(0.95, 0.78, 0.42), vec3(1.0, 0.98, 0.90), pow(core, 0.7));
+        gl_FragColor = vec4(col, opacity * occ);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const orbitGem = new T.Mesh(new T.SphereGeometry(0.044, 24, 24), gemMat)
+  orbitGem.position.set(1.24, 0, 0)
+  orbitGem.scale.set(1, 1, 1 / 0.52)
+  orbitGem.renderOrder = 5
+  orbitRing.add(orbitGem)
+
+  orbitGroup.add(hairlineRing, orbitRing)
+
   bottom.add(bowl, groove, band, tray, seamLight)
-  return { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap, seamMat }
+  return {
+    top,
+    bottom,
+    glass,
+    glow,
+    ceramic,
+    steel,
+    tray,
+    groove,
+    trayMap,
+    seamMat,
+    orbitGroup,
+    orbitRing,
+    hairlineRing,
+    orbitMat,
+    hairlineMat,
+    gemMat,
+    orbitShared,
+  }
 }
 
 // Soft rising champagne bokeh motes drifting gracefully out of the capsule tray.
@@ -478,30 +653,43 @@ function normalizedCardFace(w: number, h: number, r: number) {
   return g
 }
 
-function cardBackTexture() {
+function cardBackTexture(variant: 'guaranteed' | 'chance' = 'guaranteed') {
   const W = 660
   const H = Math.round(W * CARD_ASPECT)
+  const isChance = variant === 'chance'
   const map = canvasTexture(W, H, (ctx) => {
-    // Warm pearl-ceramic gradient echoing the frosted capsule.
+    // Pearl-ceramic gradient for guaranteed; deep obsidian-gold for chance.
     const bg = ctx.createLinearGradient(0, 0, W, H)
-    bg.addColorStop(0, '#fcfbf9')
-    bg.addColorStop(0.5, '#f6f4ee')
-    bg.addColorStop(1, '#eeece6')
+    if (isChance) {
+      bg.addColorStop(0, '#272930')
+      bg.addColorStop(0.5, '#1d1f24')
+      bg.addColorStop(1, '#141519')
+    } else {
+      bg.addColorStop(0, '#fcfbf9')
+      bg.addColorStop(0.5, '#f6f4ee')
+      bg.addColorStop(1, '#eeece6')
+    }
     ctx.fillStyle = bg
     ctx.fillRect(0, 0, W, H)
 
-    // Subtle champagne aura in the center.
+    // Subtle champagne / amber-gold aura in the center.
     const glow = ctx.createRadialGradient(W / 2, H * 0.48, 20, W / 2, H * 0.48, 340)
-    glow.addColorStop(0, 'rgba(255, 237, 198, 0.5)')
-    glow.addColorStop(0.55, 'rgba(255, 241, 212, 0.16)')
-    glow.addColorStop(1, 'rgba(255, 241, 212, 0)')
+    if (isChance) {
+      glow.addColorStop(0, 'rgba(235, 194, 114, 0.28)')
+      glow.addColorStop(0.55, 'rgba(235, 194, 114, 0.08)')
+      glow.addColorStop(1, 'rgba(235, 194, 114, 0)')
+    } else {
+      glow.addColorStop(0, 'rgba(255, 237, 198, 0.5)')
+      glow.addColorStop(0.55, 'rgba(255, 241, 212, 0.16)')
+      glow.addColorStop(1, 'rgba(255, 241, 212, 0)')
+    }
     ctx.fillStyle = glow
     ctx.fillRect(0, 0, W, H)
 
     // Delicate inset hairline frame.
     const pad = 34
     const rr = 34
-    ctx.strokeStyle = 'rgba(23, 24, 26, 0.075)'
+    ctx.strokeStyle = isChance ? 'rgba(230, 200, 132, 0.28)' : 'rgba(23, 24, 26, 0.075)'
     ctx.lineWidth = 2
     ctx.beginPath()
     ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, rr)
@@ -510,7 +698,7 @@ function cardBackTexture() {
     // Subtle 4-point starlight mark above the wordmark.
     ctx.save()
     ctx.translate(W / 2, H * 0.405)
-    ctx.fillStyle = '#c8b48a'
+    ctx.fillStyle = isChance ? '#e6c884' : '#c8b48a'
     ctx.beginPath()
     ctx.moveTo(0, -18)
     ctx.quadraticCurveTo(3, -3, 18, 0)
@@ -522,16 +710,16 @@ function cardBackTexture() {
     ctx.restore()
 
     // Crisp EDU Gift emblem.
-    ctx.fillStyle = '#17181a'
+    ctx.fillStyle = isChance ? '#ffffff' : '#17181a'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = '700 56px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif'
     ctx.fillText('EDU Gift', W / 2, H * 0.5)
 
     // Subtle micro caption.
-    ctx.fillStyle = '#8b8e93'
+    ctx.fillStyle = isChance ? '#c8b48a' : '#8b8e93'
     ctx.font = '600 18px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif'
-    ctx.fillText('GIFT CAPSULE', W / 2, H * 0.568)
+    ctx.fillText(isChance ? 'CHANCE CAPSULE' : 'GIFT CAPSULE', W / 2, H * 0.568)
   })
   map.anisotropy = 4
   return map
@@ -801,7 +989,8 @@ function buildCard(env: T.Texture) {
   rim.renderOrder = 7
 
   const faceGeo = normalizedCardFace(CARD_W, CARD_H, CARD_R)
-  const backMap = cardBackTexture()
+  const backMap = cardBackTexture('guaranteed')
+  const chanceBackMap = cardBackTexture('chance')
   const backMat = new T.MeshPhysicalMaterial({
     map: backMap,
     roughness: 0.36,
@@ -862,9 +1051,14 @@ function buildCard(env: T.Texture) {
     shadeMat,
     cardShadeMap,
     backMap,
+    chanceBackMap,
     frontMap,
     frontCanvas,
     frontFace,
+    setBackVariant(variant: 'guaranteed' | 'chance') {
+      backMat.map = variant === 'chance' ? chanceBackMap : backMap
+      backMat.needsUpdate = true
+    },
     setFront(spec: CardFrontSpec) {
       paintCardFront(frontCanvas, spec)
       frontMap.needsUpdate = true
@@ -905,8 +1099,26 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
   camera.lookAt(0, 0, 0)
   const env = studio(renderer)
   const root = new T.Group()
-  const { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap, seamMat } = capsule(env.texture)
-  root.add(bottom, top)
+  const {
+    top,
+    bottom,
+    glass,
+    glow,
+    ceramic,
+    steel,
+    tray,
+    groove,
+    trayMap,
+    seamMat,
+    orbitGroup,
+    orbitRing,
+    hairlineRing,
+    orbitMat,
+    hairlineMat,
+    gemMat,
+    orbitShared,
+  } = capsule(env.texture)
+  root.add(bottom, top, orbitGroup)
 
   // Soft studio contact shadow drifting towards the lower right.
   const shadowMap = radial([
@@ -1043,6 +1255,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     moteAge: 0,
     twist: 0,
     eased: 0,
+    spinOffset: 0,
     shake: 0,
     power: 1,
     seamGlow: 0,
@@ -1051,6 +1264,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     cardOpacity: 0,
   }
   const clock = new T.Timer()
+  const sphereWorld = new T.Vector3()
   function render() {
     if (disposed || failed || document.hidden) return
     clock.update()
@@ -1060,7 +1274,11 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     const twist = motion.eased
     if (!timeline) {
       // The ball rolls in place: only the ring and the reflections give it away.
-      root.rotation.set(pose.y * 0.16, pose.x * 0.5 + twist * 0.25, -pose.x * 0.085 - twist * 0.05)
+      root.rotation.set(
+        pose.y * 0.16,
+        pose.x * 0.5 + twist * 0.25 + motion.spinOffset,
+        -pose.x * 0.085 - twist * 0.05,
+      )
       top.rotation.y = twist * 1.2
       top.position.y = Math.abs(twist) * 0.05
       const breath = still ? 0 : 0.055 * Math.sin(t * 1.7)
@@ -1070,6 +1288,12 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       seamMat.uniforms.opacity.value = Math.min(0.92, absTwist * 1.05)
       seamMat.uniforms.dir.value = twist < 0 ? -1 : 1
       floorGlowMat.opacity = 0.26 + breath * 0.6 + absTwist * 0.34
+      if (orbitGroup.visible && !still) {
+        orbitRing.rotation.z = -0.18 + t * 0.46
+        orbitRing.rotation.x = pi * 0.42 + Math.sin(t * 1.1) * 0.045
+        hairlineRing.rotation.z = 0.24 - t * 0.28
+        hairlineRing.rotation.y = -0.26 + Math.cos(t * 0.85) * 0.06
+      }
     } else {
       glow.uniforms.power.value = motion.power
       seamMat.uniforms.opacity.value = motion.seamGlow
@@ -1093,6 +1317,13 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       }
     }
     root.position.x = motion.shake * Math.sin(t * 88)
+    if (orbitGroup.visible) {
+      camera.updateMatrixWorld()
+      sphereWorld.set(root.position.x, root.position.y, root.position.z)
+      orbitShared.sphereCenter.value.copy(sphereWorld).applyMatrix4(camera.matrixWorldInverse)
+      orbitShared.sphereRadius.value = 1.008 * root.scale.x
+      orbitShared.time.value = t
+    }
     glow.uniforms.shift.value.set(pose.x * 0.1, -pose.y * 0.07)
     key.position.set(keyHome.x + pose.x * 3.4, keyHome.y - pose.y * 2.2, keyHome.z)
     glass.envMapRotation.y = steel.envMapRotation.y = ceramic.envMapRotation.y = pose.x * 0.9 + twist * 0.5
@@ -1143,6 +1374,10 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       glass.emissive,
       ceramic.color,
       steel.color,
+      orbitGroup.scale,
+      orbitMat.uniforms.opacity,
+      hairlineMat.uniforms.opacity,
+      gemMat.uniforms.opacity,
       halo.mat.uniforms.progress,
       halo.mat.uniforms.alpha,
     ])
@@ -1157,6 +1392,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       motes.map,
       card.cardShadeMap,
       card.backMap,
+      card.chanceBackMap,
       card.frontMap,
       env,
     ])
@@ -1193,34 +1429,65 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     setCardFront(spec: CardFrontSpec) {
       if (!disposed) card.setFront(spec)
     },
-    /** Smoothly morphs the 3D capsule finish between pearl-white ('guaranteed') and smoky obsidian-gold ('chance'). */
+    /** Smoothly morphs the 3D capsule finish between pearl-white ('guaranteed') and obsidian-gold orbital ('chance'). */
     setVariant(variant: 'guaranteed' | 'chance', immediate = false) {
       if (disposed || timeline) return
       const isChance = variant === 'chance'
-      const gCol = new T.Color(isChance ? 0x2b2d33 : 0xbfbfbd)
-      const gEmi = new T.Color(isChance ? 0x1c1e23 : 0x7c7c7a)
-      const cCol = new T.Color(isChance ? 0x23252a : 0xf7f6f1)
-      const sCol = new T.Color(isChance ? 0x9c927d : 0xa3a4a3)
+      const gCol = new T.Color(isChance ? 0x26282e : 0xbfbfbd)
+      const gEmi = new T.Color(isChance ? 0x191b20 : 0x7c7c7a)
+      const cCol = new T.Color(isChance ? 0x1e2025 : 0xf7f6f1)
+      const sCol = new T.Color(isChance ? 0xd6b56d : 0xa3a4a3)
       const tintTarget = isChance ? 1 : 0
+      card.setBackVariant(variant)
       if (immediate) {
         glass.color.copy(gCol)
         glass.emissive.copy(gEmi)
         ceramic.color.copy(cCol)
         steel.color.copy(sCol)
         glow.uniforms.tint.value = tintTarget
+        orbitGroup.visible = isChance
+        orbitGroup.scale.setScalar(isChance ? 1 : 0.82)
+        orbitMat.uniforms.opacity.value = isChance ? 0.98 : 0
+        hairlineMat.uniforms.opacity.value = isChance ? 0.78 : 0
+        gemMat.uniforms.opacity.value = isChance ? 1 : 0
         return
       }
-      const dur = 0.46
+      const dur = 0.48
       gsap.to(glass.color, { r: gCol.r, g: gCol.g, b: gCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
       gsap.to(glass.emissive, { r: gEmi.r, g: gEmi.g, b: gEmi.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
       gsap.to(ceramic.color, { r: cCol.r, g: cCol.g, b: cCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
       gsap.to(steel.color, { r: sCol.r, g: sCol.g, b: sCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
       gsap.to(glow.uniforms.tint, { value: tintTarget, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      // Tactile playful spin + elastic scale pop when switching capsules!
+      gsap.to(motion, {
+        spinOffset: motion.spinOffset + (isChance ? 0.85 : -0.85),
+        duration: 0.56,
+        ease: 'power3.out',
+        overwrite: 'auto',
+      })
       gsap.fromTo(
         root.scale,
-        { x: 0.968, y: 0.968, z: 0.968 },
-        { x: 1, y: 1, z: 1, duration: 0.42, ease: 'power3.out', overwrite: 'auto' },
+        { x: 0.93, y: 0.93, z: 0.93 },
+        { x: 1, y: 1, z: 1, duration: 0.5, ease: 'back.out(1.6)', overwrite: 'auto' },
       )
+      if (isChance) {
+        orbitGroup.visible = true
+        gsap.to(orbitGroup.scale, { x: 1, y: 1, z: 1, duration: 0.56, ease: 'back.out(1.4)', overwrite: 'auto' })
+        gsap.to(orbitMat.uniforms.opacity, { value: 0.98, duration: 0.36, ease: 'power2.out', overwrite: 'auto' })
+        gsap.to(hairlineMat.uniforms.opacity, { value: 0.78, duration: 0.42, ease: 'power2.out', overwrite: 'auto' })
+        gsap.to(gemMat.uniforms.opacity, { value: 1, duration: 0.36, ease: 'power2.out', overwrite: 'auto' })
+      } else {
+        gsap.to(orbitGroup.scale, { x: 0.82, y: 0.82, z: 0.82, duration: 0.32, ease: 'power2.in', overwrite: 'auto' })
+        gsap.to([orbitMat.uniforms.opacity, hairlineMat.uniforms.opacity, gemMat.uniforms.opacity], {
+          value: 0,
+          duration: 0.28,
+          ease: 'power2.out',
+          overwrite: 'auto',
+          onComplete: () => {
+            if (glow.uniforms.tint.value < 0.5) orbitGroup.visible = false
+          },
+        })
+      }
     },
     /** snap: halves let go · land: swap in the DOM card · done: scene is empty. */
     play(snap: () => void, land: () => void, done: () => void, options: PlayOptions = {}) {
@@ -1344,6 +1611,13 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
         .set(motion, { shake: 0 }, cut)
         .to(glow.uniforms.silhouette, { value: 0, duration: 0.08, ease: 'power1.out' }, cut - 0.02)
         .to(motion, { seamGlow: 0, duration: 0.18, ease: 'power2.out' }, cut)
+        .to(orbitGroup.scale, { x: 1.55, y: 1.55, z: 1.55, duration: 0.34, ease: 'power2.out' }, cut)
+        .to(
+          [orbitMat.uniforms.opacity, hairlineMat.uniforms.opacity, gemMat.uniforms.opacity],
+          { value: 0, duration: 0.24, ease: 'power1.out' },
+          cut,
+        )
+        .set(orbitGroup, { visible: false }, cut + 0.36)
         .to(floorGlowMat, { opacity: 0, duration: 0.34, ease: 'power2.out' }, cut + 0.04)
         .to(root.scale, { x: 1.036, y: 1.036, z: 1.036, duration: 0.11, ease: 'power2.out' }, cut)
         .to(root.scale, { x: 1, y: 1, z: 1, duration: 0.22, ease: 'power2.out' }, cut + 0.11)

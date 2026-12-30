@@ -90,6 +90,30 @@ export function unlockSound() {
   ;(Object.keys(SOUND_URLS) as Cue[]).forEach((cue) => preload(c, cue))
 }
 
+/** 확정 / 도전 캡슐 전환 시의 경쾌한 촉각 선택음 */
+export function playSelect(choice: 'guaranteed' | 'chance') {
+  const c = getContext()
+  if (!c) return
+  const now = c.currentTime
+  const isChance = choice === 'chance'
+  const freqs = isChance ? [587.33, 880] : [523.25]
+  freqs.forEach((f, i) => {
+    const t = now + i * 0.04
+    const osc = c.createOscillator()
+    const gain = c.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(f, t)
+    osc.frequency.exponentialRampToValueAtTime(f * 1.04, t + 0.09)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.linearRampToValueAtTime(isChance ? 0.026 : 0.024, t + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+    osc.connect(gain)
+    gain.connect(c.destination)
+    osc.start(t)
+    osc.stop(t + 0.16)
+  })
+}
+
 /** 캡슐이 비틀리며 압력이 차오르는 미세한 금속·유리 마찰음 */
 export function playTwist() {
   const c = getContext()

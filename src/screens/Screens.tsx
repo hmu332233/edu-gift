@@ -211,7 +211,7 @@ export function ResultScreen({
       <header>
         <h1>EDU Gift</h1>
         <p className="cps-result-sub">
-          {name} 님, {path ? '선물에 당첨됐어요!' : '기프티콘 대신 연말 예언이 들었어요'}
+          {path ? '선물에 당첨됐어요!' : '기프티콘 대신 연말 예언이 들었어요'}
         </p>
       </header>
       <main aria-live="polite">
