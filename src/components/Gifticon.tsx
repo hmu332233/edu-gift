@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage, type ParticipationGifticon } from '../lib/api'
 import { extensionFor } from '../lib/files'
@@ -14,6 +14,7 @@ interface Props {
 
 export default function Gifticon({ items, loadImage, initialBlob }: Props) {
   const [index, setIndex] = useState(0)
+  const [swapped, setSwapped] = useState(false)
   const [blobs, setBlobs] = useState<Record<number, Blob>>(() =>
     initialBlob ? { 0: initialBlob } : ({} as Record<number, Blob>),
   )
@@ -24,10 +25,38 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
   const [saved, setSaved] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
+  // 캡슐 개봉 중 미리 받아둔 첫 번째 이미지는 첫 렌더에서 바로 objectURL을 만들어 1프레임 깜박임을 없앤다.
+  const initialUrlRef = useRef<{ blob: Blob; url: string } | null>(null)
+  const revokeTimerRef = useRef<number | null>(null)
+  if (initialBlob && initialUrlRef.current?.blob !== initialBlob) {
+    if (initialUrlRef.current) URL.revokeObjectURL(initialUrlRef.current.url)
+    initialUrlRef.current = { blob: initialBlob, url: URL.createObjectURL(initialBlob) }
+  }
+  useEffect(() => {
+    if (revokeTimerRef.current !== null) {
+      window.clearTimeout(revokeTimerRef.current)
+      revokeTimerRef.current = null
+    }
+    return () => {
+      const entry = initialUrlRef.current
+      if (!entry) return
+      revokeTimerRef.current = window.setTimeout(() => {
+        if (initialUrlRef.current === entry) {
+          URL.revokeObjectURL(entry.url)
+          initialUrlRef.current = null
+        }
+      }, 0)
+    }
+  }, [])
+
   const safeIndex = Math.min(index, Math.max(0, items.length - 1))
   const current = items[safeIndex]
-  const blob = blobs[safeIndex] ?? null
-  const url = urls[safeIndex] ?? null
+  const blob = blobs[safeIndex] ?? (safeIndex === 0 && attempt === 0 ? initialBlob ?? null : null)
+  const url =
+    urls[safeIndex] ??
+    (safeIndex === 0 && attempt === 0 && initialBlob && initialUrlRef.current?.blob === initialBlob
+      ? initialUrlRef.current.url
+      : null)
   const error = errors[safeIndex] ?? null
 
   useEffect(() => {
@@ -37,10 +66,6 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
 
     items.forEach((item, i) => {
       if (i === 0 && initialBlob && attempt === 0) {
-        const objectUrl = URL.createObjectURL(initialBlob)
-        created.push(objectUrl)
-        setBlobs((prev) => ({ ...prev, 0: initialBlob }))
-        setUrls((prev) => ({ ...prev, 0: objectUrl }))
         return
       }
       loadImage(item.path)
@@ -105,8 +130,9 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
               key={safeIndex}
               src={url}
               alt={label || `기프티콘 ${safeIndex + 1}`}
+              decoding="sync"
               onClick={openZoom}
-              className="cps-gift-img cursor-zoom-in"
+              className={`${swapped ? 'cps-gift-img ' : ''}cursor-zoom-in`}
             />
           ) : error ? (
             <div className="px-3 py-8 text-center">
@@ -138,6 +164,7 @@ export default function Gifticon({ items, loadImage, initialBlob }: Props) {
                   role="tab"
                   aria-selected={safeIndex === i}
                   onClick={() => {
+                    if (i !== safeIndex) setSwapped(true)
                     setIndex(i)
                     setSaved(false)
                   }}
