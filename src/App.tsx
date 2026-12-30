@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
-import AdminApp from './admin/AdminApp'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Spinner } from './components/Letter'
 import {
   claimGift,
@@ -18,13 +17,21 @@ import { normalizeUnboxingTheme } from './lib/theme'
 import { LoginScreen, NoticeScreen, ResultScreen, UnboxingScreen } from './screens/Screens'
 import { Demo, SetupGuide } from './screens/Setup'
 
+const AdminApp = lazy(() => import('./admin/AdminApp'))
+
 export default function App() {
   if (!isConfigured) {
     const demo = new URLSearchParams(window.location.search).get('demo')
     return demo ? <Demo kind={demo} /> : <SetupGuide />
   }
   const path = window.location.pathname.replace(/\/+$/, '')
-  return path === '/admin' ? <AdminApp /> : <MainApp />
+  return path === '/admin' ? (
+    <Suspense fallback={<Spinner />}>
+      <AdminApp />
+    </Suspense>
+  ) : (
+    <MainApp />
+  )
 }
 
 function MainApp() {
@@ -40,6 +47,11 @@ function MainApp() {
     getMyStatus()
       .then(setStatus)
       .catch((e) => setError(errorMessage(e)))
+  }, [])
+
+  useEffect(() => {
+    // 로그인 단계에서 3D 캡슐 모듈을 미리 받아 두어 개봉 화면 진입 시 1프레임부터 즉시 렌더한다.
+    void import('./components/CapsuleStage').catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -93,6 +105,7 @@ function MainApp() {
           chanceLabel: status.chance_label?.trim() || '도전 캡슐',
           guaranteedAvailable: Boolean(status.guaranteed_available),
           chanceAvailable: Boolean(status.chance_available),
+          chanceRewardCount: status.chance_reward_count ?? 2,
         }
       : null
 

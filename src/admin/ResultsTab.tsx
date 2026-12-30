@@ -11,6 +11,15 @@ function shortGifticonId(id: string): string {
 
 export default function ResultsTab({ data, reload, onInspectGifticon }: ResultsTabProps) {
   const labels = useMemo(() => new Map(data.gifticons.map((g) => [g.id, g.label])), [data.gifticons])
+  const assignedByEmail = useMemo(() => {
+    const map = new Map<string, string[]>()
+    data.participationGifticons.forEach((pg) => {
+      const list = map.get(pg.email) ?? []
+      list.push(pg.gifticon_id)
+      map.set(pg.email, list)
+    })
+    return map
+  }, [data.participationGifticons])
   const firstCome = data.settings.first_come_count
   const wins = data.participations.filter((p) => p.result === 'win').length
 
@@ -63,22 +72,28 @@ export default function ResultsTab({ data, reload, onInspectGifticon }: ResultsT
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
-                      {p.gifticon_id ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span>{labels.get(p.gifticon_id) || `기프티콘 #${shortGifticonId(p.gifticon_id)}`}</span>
-                          {onInspectGifticon ? (
-                            <button
-                              type="button"
-                              onClick={() => onInspectGifticon(p.gifticon_id!)}
-                              className="text-xs font-semibold text-[#5c6066] underline underline-offset-2 transition hover:text-[#17181a]"
-                            >
-                              관리에서 보기 ↗
-                            </button>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="text-[#5c6066]">-</span>
-                      )}
+                      {(() => {
+                        const ids = assignedByEmail.get(p.email) ?? (p.gifticon_id ? [p.gifticon_id] : [])
+                        if (ids.length === 0) return <span className="text-[#5c6066]">-</span>
+                        return (
+                          <div className="flex flex-col gap-1">
+                            {ids.map((gid) => (
+                              <div key={gid} className="flex flex-wrap items-center gap-2">
+                                <span>{labels.get(gid) || `기프티콘 #${shortGifticonId(gid)}`}</span>
+                                {onInspectGifticon ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onInspectGifticon(gid)}
+                                    className="text-xs font-semibold text-[#5c6066] underline underline-offset-2 transition hover:text-[#17181a]"
+                                  >
+                                    관리에서 보기 ↗
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      })()}
                     </td>
                     <td className="px-5 py-2.5 tabular-nums text-[#5c6066]">{formatTime(p.created_at)}</td>
                   </tr>

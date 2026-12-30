@@ -1,54 +1,68 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { errorMessage } from '../lib/api'
+import { errorMessage, type ParticipationGifticon } from '../lib/api'
 import { extensionFor } from '../lib/files'
 import InteractiveCard from './InteractiveCard'
 
 interface Props {
-  label: string | null
+  items: ParticipationGifticon[]
   /** 원본 이미지를 그대로 내려받는다(리사이즈·오버레이 없음) */
-  loadImage: () => Promise<Blob>
-  /** 캡슐 개봉 중 미리 받아둔 이미지가 있으면 즉시 표시해 로딩 깜빡임을 없앤다 */
+  loadImage: (path: string) => Promise<Blob>
+  /** 캡슐 개봉 중 미리 받아둔 첫 번째 이미지가 있으면 즉시 표시해 로딩 깜빡임을 없앤다 */
   initialBlob?: Blob | null
 }
 
-export default function Gifticon({ label, loadImage, initialBlob }: Props) {
-  const [blob, setBlob] = useState<Blob | null>(initialBlob ?? null)
-  const [url, setUrl] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+export default function Gifticon({ items, loadImage, initialBlob }: Props) {
+  const [index, setIndex] = useState(0)
+  const [blobs, setBlobs] = useState<Record<number, Blob>>(() =>
+    initialBlob ? { 0: initialBlob } : ({} as Record<number, Blob>),
+  )
+  const [urls, setUrls] = useState<Record<number, string>>({})
+  const [errors, setErrors] = useState<Record<number, string>>({})
   const [zoom, setZoom] = useState(false)
   const [scale, setScale] = useState<1 | 1.5 | 'original'>(1)
   const [saved, setSaved] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
+  const safeIndex = Math.min(index, Math.max(0, items.length - 1))
+  const current = items[safeIndex]
+  const blob = blobs[safeIndex] ?? null
+  const url = urls[safeIndex] ?? null
+  const error = errors[safeIndex] ?? null
+
   useEffect(() => {
     let alive = true
-    let objectUrl: string | null = null
-    setError(null)
-    if (initialBlob && attempt === 0) {
-      objectUrl = URL.createObjectURL(initialBlob)
-      setBlob(initialBlob)
-      setUrl(objectUrl)
-      return () => {
-        alive = false
-        if (objectUrl) URL.revokeObjectURL(objectUrl)
+    const created: string[] = []
+    setErrors({})
+
+    items.forEach((item, i) => {
+      if (i === 0 && initialBlob && attempt === 0) {
+        const objectUrl = URL.createObjectURL(initialBlob)
+        created.push(objectUrl)
+        setBlobs((prev) => ({ ...prev, 0: initialBlob }))
+        setUrls((prev) => ({ ...prev, 0: objectUrl }))
+        return
       }
-    }
-    loadImage()
-      .then((b) => {
-        if (!alive) return
-        objectUrl = URL.createObjectURL(b)
-        setBlob(b)
-        setUrl(objectUrl)
-      })
-      .catch((e) => alive && setError(errorMessage(e)))
+      loadImage(item.path)
+        .then((b) => {
+          if (!alive) return
+          const objectUrl = URL.createObjectURL(b)
+          created.push(objectUrl)
+          setBlobs((prev) => ({ ...prev, [i]: b }))
+          setUrls((prev) => ({ ...prev, [i]: objectUrl }))
+        })
+        .catch((e) => {
+          if (alive) setErrors((prev) => ({ ...prev, [i]: errorMessage(e) }))
+        })
+    })
+
     return () => {
       alive = false
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      created.forEach((u) => URL.revokeObjectURL(u))
     }
-    // loadImage 는 호출부에서 안정적으로 유지된다
+    // loadImage 와 items 는 호출부에서 안정적으로 유지된다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, initialBlob])
+  }, [attempt, initialBlob, items.map((x) => x.path).join('|')])
 
   useEffect(() => {
     if (!zoom) return
@@ -67,13 +81,14 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
     if (!blob) return null
     const touch = window.matchMedia?.('(pointer: coarse)').matches
     if (!touch || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return null
-    const file = new File([blob], `gifticon.${extensionFor(blob.type)}`, { type: blob.type })
+    const suffix = items.length > 1 ? `-${safeIndex + 1}` : ''
+    const file = new File([blob], `gifticon${suffix}.${extensionFor(blob.type)}`, { type: blob.type })
     try {
       return navigator.canShare({ files: [file] }) ? file : null
     } catch {
       return null
     }
-  }, [blob])
+  }, [blob, items.length, safeIndex])
 
   const openZoom = useCallback(() => {
     setScale(1)
@@ -82,18 +97,15 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
 
   const save = useCallback(async () => {
     if (!blob || !url) return
-    const filename = `gifticon.${extensionFor(blob.type)}`
-    {
-      const file = shareFile
-      if (file) {
-        try {
-          await navigator.share({ files: [file] })
-          setSaved(true)
-          return
-        } catch (e) {
-          if ((e as DOMException)?.name === 'AbortError') return
-          // 공유 실패 시 아래 다운로드로 폴백
-        }
+    const suffix = items.length > 1 ? `-${safeIndex + 1}` : ''
+    const filename = `gifticon${suffix}.${extensionFor(blob.type)}`
+    if (shareFile) {
+      try {
+        await navigator.share({ files: [shareFile] })
+        setSaved(true)
+        return
+      } catch (e) {
+        if ((e as DOMException)?.name === 'AbortError') return
       }
     }
     const a = document.createElement('a')
@@ -103,12 +115,14 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
     a.click()
     a.remove()
     setSaved(true)
-  }, [blob, url, shareFile])
+  }, [blob, url, shareFile, items.length, safeIndex])
+
+  const label = current?.label?.trim() || ''
 
   return (
     <>
-      <InteractiveCard aria-label={label?.trim() || '기프티콘'}>
-        <div className="cps-stage">
+      <InteractiveCard aria-label={label || '기프티콘'}>
+        <div className={`cps-stage ${items.length > 1 ? 'cps-stage-multi' : ''}`}>
           {url ? (
             <button
               type="button"
@@ -116,7 +130,7 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
               className="flex h-full w-full items-center justify-center"
               aria-label="기프티콘 크게 보기"
             >
-              <img src={url} alt={label?.trim() || '기프티콘 이미지'} />
+              <img src={url} alt={label || `기프티콘 ${safeIndex + 1}`} />
             </button>
           ) : error ? (
             <div className="px-3 py-8 text-center">
@@ -138,6 +152,25 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-ink/15 border-t-ink" />
             </div>
           )}
+
+          {items.length > 1 ? (
+            <div className="cps-pager" role="tablist" aria-label="받은 기프티콘 전환">
+              {items.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  role="tab"
+                  aria-selected={safeIndex === i}
+                  onClick={() => {
+                    setIndex(i)
+                    setSaved(false)
+                  }}
+                >
+                  {i + 1}번
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="cps-actions">
@@ -145,13 +178,14 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
             크게 보기
           </button>
           <button type="button" className="cps-btn-primary" disabled={!url} onClick={save}>
-            {shareFile ? '저장 / 공유' : '이미지 저장'}
+            {shareFile ? '저장 / 공유' : items.length > 1 ? `${safeIndex + 1}번 저장` : '이미지 저장'}
           </button>
         </div>
       </InteractiveCard>
       <p className="cps-result-hint" aria-live="polite">
         {saved ? '저장을 요청했어요. ' : ''}
-        {label?.trim() ? `${label.trim()} · ` : ''}iPhone은 이미지를 길게 눌러 저장할 수 있어요.
+        {items.length > 1 ? `총 ${items.length}장 당첨 · ` : ''}
+        {label ? `${label} · ` : ''}iPhone은 이미지를 길게 눌러 저장할 수 있어요.
       </p>
 
       {zoom && url
@@ -162,7 +196,6 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
               aria-label="기프티콘 크게 보기"
               className="fixed inset-0 z-50 flex flex-col bg-white"
             >
-              {/* 가로폭 기준으로 크게 보여 주고, 세로로 긴 이미지는 스크롤한다 */}
               <div className="min-h-0 flex-1 overflow-auto overscroll-contain bg-white pt-[env(safe-area-inset-top)]">
                 <img
                   src={url}
@@ -172,6 +205,22 @@ export default function Gifticon({ label, loadImage, initialBlob }: Props) {
                 />
               </div>
               <div className="border-t border-neutral-200 bg-white px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+                {items.length > 1 ? (
+                  <div className="mb-3 flex justify-center gap-1.5">
+                    {items.map((_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setIndex(i)}
+                        className={`h-9 rounded-full px-4 text-xs font-semibold ${
+                          safeIndex === i ? 'bg-ink text-white' : 'bg-[#eceef0] text-ink'
+                        }`}
+                      >
+                        기프티콘 {i + 1} / {items.length}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
                   <p className="text-[12.5px] text-muted">매장에서 화면 밝기를 높여 보여 주세요.</p>
                   <div

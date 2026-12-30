@@ -90,9 +90,10 @@ describe('decideChoice (확정 / 도전 캡슐 선택 모드)', () => {
     expect(decideChoice({ choice: 'guaranteed', remain: 0, chanceRate: 30 }, () => 0)).toBe('pool-empty')
   })
 
-  it('도전 캡슐은 재고가 남아 있을 때 설정된 확률로 추첨한다', () => {
+  it('도전 캡슐은 재고가 지급 장수 이상 남아 있을 때 설정된 확률로 추첨한다', () => {
     expect(decideChoice({ choice: 'chance', remain: 0, chanceRate: 100 }, () => 0)).toBe('pool-empty')
-    expect(decideChoice({ choice: 'chance', remain: 3, chanceRate: 30 }, () => 0.29)).toBe('win')
-    expect(decideChoice({ choice: 'chance', remain: 3, chanceRate: 30 }, () => 0.3)).toBe('lose')
+    expect(decideChoice({ choice: 'chance', remain: 1, chanceRate: 100, rewardCount: 2 }, () => 0)).toBe('pool-empty')
+    expect(decideChoice({ choice: 'chance', remain: 2, chanceRate: 40, rewardCount: 2 }, () => 0.39)).toBe('win')
+    expect(decideChoice({ choice: 'chance', remain: 2, chanceRate: 40, rewardCount: 2 }, () => 0.4)).toBe('lose')
   })
 })

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
 import CapsuleDemo, { type CapsuleChoiceConfig } from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
 import InteractiveCard from '../components/InteractiveCard'
-import { ResultConfetti, Shell } from '../components/Letter'
-import ZipPackDemo from '../components/ZipPackDemo'
-import { errorMessage, type CapsuleChoice, type Participation } from '../lib/api'
+import { ResultConfetti, Shell, Spinner } from '../components/Letter'
+import { errorMessage, participationGifticons, type CapsuleChoice, type Participation } from '../lib/api'
 import { pickFortune } from '../lib/fortune'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
+
+const ZipPackDemo = lazy(() => import('../components/ZipPackDemo'))
 
 const CODE_LENGTH = 6
 const RESEND_SECONDS = 60
@@ -163,13 +164,15 @@ export function UnboxingScreen({
 }) {
   if (!choiceConfig && (theme === 'silver' || theme === 'black')) {
     return (
-      <ZipPackDemo
-        variant={theme}
-        name={name}
-        onClaim={() => onClaim()}
-        onDone={(p) => onDone(p)}
-        footer={footer}
-      />
+      <Suspense fallback={<Spinner />}>
+        <ZipPackDemo
+          variant={theme}
+          name={name}
+          onClaim={() => onClaim()}
+          onDone={(p) => onDone(p)}
+          footer={footer}
+        />
+      </Suspense>
     )
   }
   return (
@@ -201,22 +204,26 @@ export function ResultScreen({
   settle?: boolean
   footer?: ReactNode
 }) {
-  const path = participation.result === 'win' ? participation.gifticon_path : null
-  const fortune = path ? undefined : pickFortune(`${name}:${participation.created_at}`)
-  const load = useCallback(() => loadImage(path ?? ''), [loadImage, path])
+  const items = participation.result === 'win' ? participationGifticons(participation) : []
+  const won = items.length > 0
+  const fortune = won ? undefined : pickFortune(`${name}:${participation.created_at}`)
 
   return (
-    <div className={`cps cps-result ${settle ? 'cps-result-in' : ''}`} data-state={path ? 'win' : 'empty'}>
-      {settle && path ? <ResultConfetti /> : null}
+    <div className={`cps cps-result ${settle ? 'cps-result-in' : ''}`} data-state={won ? 'win' : 'empty'}>
+      {settle && won ? <ResultConfetti /> : null}
       <header>
         <h1>EDU Gift</h1>
         <p className="cps-result-sub">
-          {path ? '선물에 당첨됐어요!' : '기프티콘 대신 연말 예언이 들었어요'}
+          {won
+            ? items.length > 1
+              ? `선물 ${items.length}장에 당첨됐어요!`
+              : '선물에 당첨됐어요!'
+            : '기프티콘 대신 연말 예언이 들었어요'}
         </p>
       </header>
       <main aria-live="polite">
-        {path ? (
-          <Gifticon label={participation.gifticon_label} loadImage={load} initialBlob={initialImage} />
+        {won ? (
+          <Gifticon items={items} loadImage={loadImage} initialBlob={initialImage} />
         ) : (
           <InteractiveCard>
             <div className="cps-stage cps-fortune-stage">

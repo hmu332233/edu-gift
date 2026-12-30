@@ -37,17 +37,18 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
 
 // A neutral studio: bright ceiling, a large softbox up-left and alternating
 // light/dark walls so the steel ring picks up a silver gradient.
+// 256×128 is 4x faster to PMREM-filter on mobile with identical softbox reflections.
 function studio(renderer: T.WebGLRenderer) {
-  const map = canvasTexture(512, 256, (ctx) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, 256)
+  const map = canvasTexture(256, 128, (ctx) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 128)
     sky.addColorStop(0, '#ffffff')
     sky.addColorStop(0.42, '#eceef0')
     sky.addColorStop(0.56, '#a9acaf')
     sky.addColorStop(0.7, '#5d6063')
     sky.addColorStop(1, '#8d9093')
     ctx.fillStyle = sky
-    ctx.fillRect(0, 0, 512, 256)
-    const walls = ctx.createLinearGradient(0, 0, 512, 0)
+    ctx.fillRect(0, 0, 256, 128)
+    const walls = ctx.createLinearGradient(0, 0, 256, 0)
     const stops: [number, string][] = [
       [0, '#ffffff'],
       [0.1, '#6f7377'],
@@ -62,14 +63,14 @@ function studio(renderer: T.WebGLRenderer) {
     stops.forEach(([at, color]) => walls.addColorStop(at, color))
     ctx.globalAlpha = 0.85
     ctx.fillStyle = walls
-    ctx.fillRect(0, 92, 512, 72)
+    ctx.fillRect(0, 46, 256, 36)
     ctx.globalAlpha = 1
-    const box = ctx.createRadialGradient(170, 46, 0, 170, 46, 92)
+    const box = ctx.createRadialGradient(85, 23, 0, 85, 23, 46)
     box.addColorStop(0, '#ffffff')
     box.addColorStop(0.55, '#ffffffcc')
     box.addColorStop(1, '#ffffff00')
     ctx.fillStyle = box
-    ctx.fillRect(0, 0, 512, 160)
+    ctx.fillRect(0, 0, 256, 80)
   })
   map.mapping = T.EquirectangularReflectionMapping
   const pmrem = new T.PMREMGenerator(renderer)
@@ -153,7 +154,7 @@ function scatter() {
   })
 }
 
-function radial(stops: [number, string][], size = 256) {
+function radial(stops: [number, string][], size = 128) {
   return canvasTexture(size, size, (ctx) => {
     const m = size / 2
     const g = ctx.createRadialGradient(m, m, 0, m, m, m)
@@ -182,7 +183,7 @@ function capsule(env: T.Texture) {
     side: T.DoubleSide,
     depthWrite: false,
   })
-  const domeShape = new T.SphereGeometry(1, 128, 64, 0, pi * 2, 0, split)
+  const domeShape = new T.SphereGeometry(1, 64, 32, 0, pi * 2, 0, split)
   const dome = new T.Mesh(domeShape, glass)
   dome.renderOrder = 2
   const glow = scatter()
@@ -197,7 +198,7 @@ function capsule(env: T.Texture) {
     envMap: env,
     envMapIntensity: 0.3,
   })
-  const bowl = new T.Mesh(new T.SphereGeometry(1, 128, 64, 0, pi * 2, split, pi - split), ceramic)
+  const bowl = new T.Mesh(new T.SphereGeometry(1, 64, 32, 0, pi * 2, split, pi - split), ceramic)
   const steel = new T.MeshStandardMaterial({
     color: 0xa3a4a3,
     metalness: 1,
@@ -216,14 +217,14 @@ function capsule(env: T.Texture) {
         [0.998, half],
         [0.97, half],
       ].map(([x, y]) => new T.Vector2(x, y)),
-      160,
+      72,
     ),
     steel,
   )
   band.position.y = seam
   // A hairline recess under the ring reads as its contact shadow on the ceramic.
   const groove = new T.Mesh(
-    new T.CylinderGeometry(1.0008, 1.0002, 0.014, 160, 1, true),
+    new T.CylinderGeometry(1.0008, 1.0002, 0.014, 72, 1, true),
     new T.MeshBasicMaterial({ color: 0x4d5053, transparent: true, opacity: 0.5 }),
   )
   groove.position.y = seam - half - 0.007
@@ -234,7 +235,7 @@ function capsule(env: T.Texture) {
     [1, '#fff1d0'],
   ])
   const tray = new T.Mesh(
-    new T.CircleGeometry(0.975, 96),
+    new T.CircleGeometry(0.975, 48),
     new T.MeshBasicMaterial({ map: trayMap, transparent: true }),
   )
   tray.rotation.x = -pi / 2
@@ -270,7 +271,7 @@ function capsule(env: T.Texture) {
         gl_FragColor = vec4(col, a);
       }`,
   })
-  const seamLight = new T.Mesh(new T.TorusGeometry(1.015, 0.011, 12, 128), seamMat)
+  const seamLight = new T.Mesh(new T.TorusGeometry(1.015, 0.011, 10, 84), seamMat)
   seamLight.rotation.x = pi / 2
   seamLight.position.y = seam + half * 0.55
   seamLight.renderOrder = 4
@@ -365,7 +366,7 @@ function capsule(env: T.Texture) {
   orbitGroup.visible = false
   orbitGroup.scale.setScalar(0.82)
 
-  const orbitRing = new T.Mesh(new T.TorusGeometry(1.24, 0.02, 24, 180), orbitMat)
+  const orbitRing = new T.Mesh(new T.TorusGeometry(1.24, 0.02, 14, 96), orbitMat)
   orbitRing.scale.set(1, 1, 0.52)
   orbitRing.rotation.set(pi * 0.42, 0.22, -0.18)
   orbitRing.renderOrder = 4
@@ -380,7 +381,7 @@ function capsule(env: T.Texture) {
     time: orbitShared.time,
     isHairline: { value: 1 },
   }
-  const hairlineRing = new T.Mesh(new T.TorusGeometry(1.37, 0.0065, 16, 180), hairlineMat)
+  const hairlineRing = new T.Mesh(new T.TorusGeometry(1.37, 0.0065, 10, 96), hairlineMat)
   hairlineRing.rotation.set(pi * 0.48, -0.26, 0.24)
   hairlineRing.renderOrder = 4
 
@@ -424,7 +425,7 @@ function capsule(env: T.Texture) {
         #include <colorspace_fragment>
       }`,
   })
-  const orbitGem = new T.Mesh(new T.SphereGeometry(0.044, 24, 24), gemMat)
+  const orbitGem = new T.Mesh(new T.SphereGeometry(0.044, 14, 14), gemMat)
   orbitGem.position.set(1.24, 0, 0)
   orbitGem.scale.set(1, 1, 1 / 0.52)
   orbitGem.renderOrder = 5
@@ -497,13 +498,14 @@ function lightMotes() {
   function update(age: number) {
     mesh.visible = age > 0 && age < life + 0.45
     if (!mesh.visible) return
-    motes.forEach((m, i) => {
+    for (let i = 0; i < count; i++) {
+      const m = motes[i]
       const t = age - m.delay
       if (t <= 0 || t >= life) {
         dummy.scale.setScalar(0)
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
-        return
+        continue
       }
       const p = t / life
       const env = Math.sin(p * pi)
@@ -518,7 +520,7 @@ function lightMotes() {
       dummy.scale.setScalar(m.size * env * twinkle)
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
-    })
+    }
     mesh.instanceMatrix.needsUpdate = true
   }
   return { mesh, material, map, update }
@@ -601,13 +603,14 @@ function confetti() {
     const fade0 = active0 ? Math.min(1, (life - age0) * 1.9) : 0
     const fade1 = active1 ? Math.min(1, (life - age1) * 1.9) : 0
     material.opacity = Math.max(fade0, fade1)
-    bits.forEach((b, i) => {
+    for (let i = 0; i < count; i++) {
+      const b = bits[i]
       const t = b.stage === 0 ? age0 : age1
       if (t <= 0 || t >= life) {
         dummy.scale.setScalar(0)
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
-        return
+        continue
       }
       const d = (1 - Math.exp(-k * t)) / k
       const fade = Math.min(1, (life - t) * 2.1)
@@ -621,7 +624,7 @@ function confetti() {
       dummy.scale.setScalar(b.size * fade)
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
-    })
+    }
     mesh.instanceMatrix.needsUpdate = true
   }
   return { mesh, material, update }
@@ -936,17 +939,17 @@ function sheenMaterial() {
   })
 }
 
-// Soft studio drop-shadow texture matching DOM `.cps-card` elevation shadow 1:1.
+// Soft studio drop-shadow texture (256×320: 4x faster to draw, identical bilinear blur).
 function cardShadowTexture() {
-  return canvasTexture(512, 640, (ctx) => {
+  return canvasTexture(256, 320, (ctx) => {
     ctx.save()
     ctx.shadowColor = 'rgba(23, 24, 26, 0.22)'
-    ctx.shadowBlur = 52
+    ctx.shadowBlur = 26
     ctx.shadowOffsetX = 0
-    ctx.shadowOffsetY = 26
+    ctx.shadowOffsetY = 13
     ctx.fillStyle = 'rgba(23, 24, 26, 0.08)'
     ctx.beginPath()
-    ctx.roundRect(106, 108, 300, 396, 24)
+    ctx.roundRect(53, 54, 150, 198, 12)
     ctx.fill()
     ctx.restore()
     // Erase the opaque center so only the exterior studio shadow remains.
@@ -954,7 +957,7 @@ function cardShadowTexture() {
     ctx.globalCompositeOperation = 'destination-out'
     ctx.fillStyle = '#000'
     ctx.beginPath()
-    ctx.roundRect(106, 108, 300, 396, 24)
+    ctx.roundRect(53, 54, 150, 198, 12)
     ctx.fill()
     ctx.restore()
   })
@@ -990,7 +993,7 @@ function buildCard(env: T.Texture) {
 
   const faceGeo = normalizedCardFace(CARD_W, CARD_H, CARD_R)
   const backMap = cardBackTexture('guaranteed')
-  const chanceBackMap = cardBackTexture('chance')
+  let chanceBackMap: T.CanvasTexture | null = null
   const backMat = new T.MeshPhysicalMaterial({
     map: backMap,
     roughness: 0.36,
@@ -1051,12 +1054,15 @@ function buildCard(env: T.Texture) {
     shadeMat,
     cardShadeMap,
     backMap,
-    chanceBackMap,
+    getChanceBackMap: () => chanceBackMap,
     frontMap,
     frontCanvas,
     frontFace,
     setBackVariant(variant: 'guaranteed' | 'chance') {
-      backMat.map = variant === 'chance' ? chanceBackMap : backMap
+      if (variant === 'chance' && !chanceBackMap) {
+        chanceBackMap = cardBackTexture('chance')
+      }
+      backMat.map = variant === 'chance' && chanceBackMap ? chanceBackMap : backMap
       backMat.needsUpdate = true
     },
     setFront(spec: CardFrontSpec) {
@@ -1074,6 +1080,8 @@ function buildCard(env: T.Texture) {
 export interface CapsuleOptions {
   /** Render a still frame: no idle breathing and no pointer easing. */
   still?: boolean
+  /** Skip building unboxing card/confetti/motes (ideal for ClosedCapsule on LoginScreen). */
+  closedOnly?: boolean
   onFailure: () => void
 }
 
@@ -1086,8 +1094,16 @@ export interface PlayOptions {
   onDirection?: (dir: 1 | -1) => void
 }
 
-export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFailure }: CapsuleOptions) {
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
+export function createCapsule(
+  canvas: HTMLCanvasElement,
+  { still = false, closedOnly = false, onFailure }: CapsuleOptions,
+) {
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: true,
+    stencil: false,
+    powerPreference: 'high-performance',
+  })
   if (!context) throw new Error('WebGL2 unavailable')
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -1190,30 +1206,19 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
   bloom.scale.setScalar(2.2)
   bloom.renderOrder = 5
 
-  const card = buildCard(env.texture)
-  const pieces = confetti()
-  const motes = lightMotes()
-  const halo = shockRing()
-  halo.mesh.position.set(0, seam, 0.2)
+  const card = closedOnly ? null : buildCard(env.texture)
+  const pieces = closedOnly ? null : confetti()
+  const motes = closedOnly ? null : lightMotes()
+  const halo = closedOnly ? null : shockRing()
+  if (halo) halo.mesh.position.set(0, seam, 0.2)
   const key = new T.DirectionalLight(0xffffff, 1.45)
   const keyHome = new T.Vector3(-4.8, 5.2, 4.4)
   key.position.copy(keyHome)
   const fill = new T.HemisphereLight(0xffffff, 0xe8e7e4, 1.65)
-  scene.add(
-    shadow,
-    contact,
-    floorGlow,
-    root,
-    bloom,
-    flare,
-    halo.mesh,
-    card.shade,
-    card.group,
-    motes.mesh,
-    pieces.mesh,
-    key,
-    fill,
-  )
+  scene.add(shadow, contact, floorGlow, root, bloom, flare, key, fill)
+  if (halo && card && motes && pieces) {
+    scene.add(halo.mesh, card.shade, card.group, motes.mesh, pieces.mesh)
+  }
 
   let viewHeight = 600,
     cardWidth = 300
@@ -1273,7 +1278,6 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     motion.eased += (motion.twist - motion.eased) * (still ? 1 : 0.22)
     const twist = motion.eased
     if (!timeline) {
-      // The ball rolls in place: only the ring and the reflections give it away.
       root.rotation.set(
         pose.y * 0.16,
         pose.x * 0.5 + twist * 0.25 + motion.spinOffset,
@@ -1300,20 +1304,22 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       seamMat.uniforms.progress.value = motion.seamArc
       camera.position.set(0, Math.sin(elevation) * motion.camDist, Math.cos(elevation) * motion.camDist)
       camera.lookAt(0, 0, 0)
-      card.setOpacity(motion.cardOpacity)
-      if (card.group.visible && card.shadeMat.opacity > 0.001) {
-        card.shade.visible = true
-        card.shade.quaternion.copy(camera.quaternion)
-        card.shade.position.set(
-          card.group.position.x,
-          card.group.position.y - Math.sin(elevation) * 0.06 - 0.02 * card.group.scale.y,
-          card.group.position.z - Math.cos(elevation) * 0.06,
-        )
-        // Shadow narrows realistically as the card passes edge-on (90°), then restores 1:1 at 180°.
-        const widthFactor = 0.28 + 0.72 * Math.abs(Math.cos(card.group.rotation.y))
-        card.shade.scale.set(card.group.scale.x * widthFactor, card.group.scale.y, 1)
-      } else {
-        card.shade.visible = false
+      if (card) {
+        card.setOpacity(motion.cardOpacity)
+        if (card.group.visible && card.shadeMat.opacity > 0.001) {
+          card.shade.visible = true
+          card.shade.quaternion.copy(camera.quaternion)
+          card.shade.position.set(
+            card.group.position.x,
+            card.group.position.y - Math.sin(elevation) * 0.06 - 0.02 * card.group.scale.y,
+            card.group.position.z - Math.cos(elevation) * 0.06,
+          )
+          // Shadow narrows realistically as the card passes edge-on (90°), then restores 1:1 at 180°.
+          const widthFactor = 0.28 + 0.72 * Math.abs(Math.cos(card.group.rotation.y))
+          card.shade.scale.set(card.group.scale.x * widthFactor, card.group.scale.y, 1)
+        } else {
+          card.shade.visible = false
+        }
       }
     }
     root.position.x = motion.shake * Math.sin(t * 88)
@@ -1328,10 +1334,22 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     key.position.set(keyHome.x + pose.x * 3.4, keyHome.y - pose.y * 2.2, keyHome.z)
     glass.envMapRotation.y = steel.envMapRotation.y = ceramic.envMapRotation.y = pose.x * 0.9 + twist * 0.5
     steel.envMapRotation.x = pose.y * 0.35
-    pieces.update(motion.age0, motion.age1)
-    motes.update(motion.moteAge)
+    pieces?.update(motion.age0, motion.age1)
+    motes?.update(motion.moteAge)
     renderer.render(scene, camera)
   }
+
+  // Pause the rAF loop completely when tab is backgrounded (0% idle CPU/GPU drain).
+  function onVisibility() {
+    if (disposed || failed) return
+    if (document.hidden) {
+      renderer.setAnimationLoop(null)
+    } else {
+      clock.update()
+      renderer.setAnimationLoop(render)
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
 
   function lost() {
     if (failed || disposed) return
@@ -1352,7 +1370,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     hoverTween = undefined
     flipTimeline?.kill()
     flipTimeline = undefined
-    gsap.killTweensOf([
+    const targets: unknown[] = [
       motion,
       root.rotation,
       root.position,
@@ -1360,13 +1378,6 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       top.position,
       top.rotation,
       bottom.position,
-      card.group.position,
-      card.group.rotation,
-      card.group.scale,
-      card.shadeMat,
-      card.rimMat,
-      card.sheenMat.uniforms.sweep,
-      card.sheenMat.uniforms.alpha,
       floorGlowMat,
       glow.uniforms.silhouette,
       glow.uniforms.tint,
@@ -1378,10 +1389,24 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       orbitMat.uniforms.opacity,
       hairlineMat.uniforms.opacity,
       gemMat.uniforms.opacity,
-      halo.mat.uniforms.progress,
-      halo.mat.uniforms.alpha,
-    ])
+    ]
+    if (card) {
+      targets.push(
+        card.group.position,
+        card.group.rotation,
+        card.group.scale,
+        card.shadeMat,
+        card.rimMat,
+        card.sheenMat.uniforms.sweep,
+        card.sheenMat.uniforms.alpha,
+      )
+    }
+    if (halo) {
+      targets.push(halo.mat.uniforms.progress, halo.mat.uniforms.alpha)
+    }
+    gsap.killTweensOf(targets)
     renderer.setAnimationLoop(null)
+    document.removeEventListener('visibilitychange', onVisibility)
     canvas.removeEventListener('webglcontextlost', lost)
     const resources = new Set<{ dispose(): void }>([
       trayMap,
@@ -1389,13 +1414,16 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       contactMap,
       floorGlowMap,
       flareMap,
-      motes.map,
-      card.cardShadeMap,
-      card.backMap,
-      card.chanceBackMap,
-      card.frontMap,
       env,
     ])
+    if (motes) resources.add(motes.map)
+    if (card) {
+      resources.add(card.cardShadeMap)
+      resources.add(card.backMap)
+      const cbm = card.getChanceBackMap()
+      if (cbm) resources.add(cbm)
+      resources.add(card.frontMap)
+    }
     scene.traverse((o) => {
       if (o instanceof T.Mesh) resources.add(o.geometry)
       if (o instanceof T.Mesh || o instanceof T.Sprite) {
@@ -1403,8 +1431,8 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
         ;(Array.isArray(m) ? m : [m]).forEach((x) => resources.add(x))
       }
     })
-    pieces.mesh.dispose()
-    motes.mesh.dispose()
+    pieces?.mesh.dispose()
+    motes?.mesh.dispose()
     resources.forEach((r) => r.dispose())
     scene.clear()
     clock.dispose()
@@ -1418,6 +1446,10 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     dispose()
     throw error
   }
+  const tmpG = new T.Color(),
+    tmpE = new T.Color(),
+    tmpC = new T.Color(),
+    tmpS = new T.Color()
   return {
     dispose,
     tilt(x: number, y: number) {
@@ -1427,18 +1459,18 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       motion.twist = amount
     },
     setCardFront(spec: CardFrontSpec) {
-      if (!disposed) card.setFront(spec)
+      if (!disposed && card) card.setFront(spec)
     },
     /** Smoothly morphs the 3D capsule finish between pearl-white ('guaranteed') and obsidian-gold orbital ('chance'). */
     setVariant(variant: 'guaranteed' | 'chance', immediate = false) {
       if (disposed || timeline) return
       const isChance = variant === 'chance'
-      const gCol = new T.Color(isChance ? 0x26282e : 0xbfbfbd)
-      const gEmi = new T.Color(isChance ? 0x191b20 : 0x7c7c7a)
-      const cCol = new T.Color(isChance ? 0x1e2025 : 0xf7f6f1)
-      const sCol = new T.Color(isChance ? 0xd6b56d : 0xa3a4a3)
+      const gCol = tmpG.setHex(isChance ? 0x26282e : 0xbfbfbd)
+      const gEmi = tmpE.setHex(isChance ? 0x191b20 : 0x7c7c7a)
+      const cCol = tmpC.setHex(isChance ? 0x1e2025 : 0xf7f6f1)
+      const sCol = tmpS.setHex(isChance ? 0xd6b56d : 0xa3a4a3)
       const tintTarget = isChance ? 1 : 0
-      card.setBackVariant(variant)
+      card?.setBackVariant(variant)
       if (immediate) {
         glass.color.copy(gCol)
         glass.emissive.copy(gEmi)
@@ -1491,7 +1523,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     },
     /** snap: halves let go · land: swap in the DOM card · done: scene is empty. */
     play(snap: () => void, land: () => void, done: () => void, options: PlayOptions = {}) {
-      if (timeline || disposed) return
+      if (timeline || disposed || !card || !halo) return
       size()
       const sign: 1 | -1 = motion.eased < 0 ? -1 : 1
       options.onDirection?.(sign)

@@ -1,8 +1,10 @@
+import { lazy, Suspense } from 'react'
 import type { Participation } from '../lib/api'
-import { Shell } from '../components/Letter'
+import { Shell, Spinner } from '../components/Letter'
 import CapsuleDemo from '../components/CapsuleDemo'
-import ZipPackDemo from '../components/ZipPackDemo'
 import { LoginScreen, NoticeScreen, ResultScreen } from './Screens'
+
+const ZipPackDemo = lazy(() => import('../components/ZipPackDemo'))
 
 const DEMOS: [string, string][] = [
   ['capsule', '4️⃣ 기본 · 프로스트 글래스 캡슐'],
@@ -70,7 +72,7 @@ export function SetupGuide() {
             <a
               key={key}
               href={`/?demo=${key}`}
-              className="flex h-12 items-center justify-center panel px-2 text-center text-[13.5px] font-semibold transition hover:bg-[#eceef0]"
+              className="flex min-h-12 items-center justify-center panel px-2.5 py-2.5 text-center text-[13px] leading-snug font-semibold transition hover:bg-[#eceef0]"
             >
               {label}
             </a>
@@ -115,13 +117,22 @@ export function Demo({ kind }: { kind: string }) {
             chanceLabel: '도전 캡슐',
             guaranteedAvailable: true,
             chanceAvailable: true,
+            chanceRewardCount: 2,
           }}
         />
       )
     case 'zip':
-      return <ZipPackDemo variant="silver" />
+      return (
+        <Suspense fallback={<Spinner />}>
+          <ZipPackDemo variant="silver" />
+        </Suspense>
+      )
     case 'black':
-      return <ZipPackDemo variant="black" />
+      return (
+        <Suspense fallback={<Spinner />}>
+          <ZipPackDemo variant="black" />
+        </Suspense>
+      )
     case 'login':
       return (
         <LoginScreen

@@ -22,15 +22,16 @@ create table if not exists public.admins (
 );
 
 create table if not exists public.settings (
-  id               int primary key check (id = 1),
-  is_open          boolean not null default false,
-  first_come_count int not null default 5 check (first_come_count >= 0),
-  unboxing_theme   text not null default 'capsule' check (unboxing_theme in ('capsule', 'silver', 'black')),
-  draw_mode        text not null default 'classic' check (draw_mode in ('classic', 'choice')),
-  chance_rate      int not null default 30 check (chance_rate >= 1 and chance_rate <= 100),
-  guaranteed_label text not null default '확정 캡슐',
-  chance_label     text not null default '도전 캡슐',
-  updated_at       timestamptz not null default now()
+  id                  int primary key check (id = 1),
+  is_open             boolean not null default false,
+  first_come_count    int not null default 5 check (first_come_count >= 0),
+  unboxing_theme      text not null default 'capsule' check (unboxing_theme in ('capsule', 'silver', 'black')),
+  draw_mode           text not null default 'classic' check (draw_mode in ('classic', 'choice')),
+  chance_rate         int not null default 40 check (chance_rate >= 1 and chance_rate <= 100),
+  chance_reward_count int not null default 2 check (chance_reward_count >= 1 and chance_reward_count <= 5),
+  guaranteed_label    text not null default '확정 캡슐',
+  chance_label        text not null default '도전 캡슐',
+  updated_at          timestamptz not null default now()
 );
 
 create table if not exists public.whitelist (
@@ -58,13 +59,29 @@ create table if not exists public.participations (
   created_at  timestamptz default now()
 );
 
+-- 1인 다장(예: 도전 캡슐 2장) 배정을 위한 조인 테이블 (gifticon_id unique로 중복 배정 물리적 차단)
+create table if not exists public.participation_gifticons (
+  email       text not null references public.participations (email) on delete cascade,
+  gifticon_id uuid unique not null references public.gifticons (id),
+  sort_order  int not null default 0,
+  primary key (email, gifticon_id)
+);
+
 -- 기존 테이블에 안전하게 컬럼 추가 (재실행 안전 마이그레이션)
 alter table public.settings add column if not exists draw_mode text not null default 'classic' check (draw_mode in ('classic', 'choice'));
-alter table public.settings add column if not exists chance_rate int not null default 30 check (chance_rate >= 1 and chance_rate <= 100);
+alter table public.settings add column if not exists chance_rate int not null default 40 check (chance_rate >= 1 and chance_rate <= 100);
+alter table public.settings add column if not exists chance_reward_count int not null default 2 check (chance_reward_count >= 1 and chance_reward_count <= 5);
 alter table public.settings add column if not exists guaranteed_label text not null default '확정 캡슐';
 alter table public.settings add column if not exists chance_label text not null default '도전 캡슐';
 alter table public.gifticons add column if not exists pool text not null default 'guaranteed' check (pool in ('guaranteed', 'chance'));
 alter table public.participations add column if not exists choice text check (choice in ('guaranteed', 'chance'));
+
+-- 기존 단일 배정 기록을 participation_gifticons 로 안전하게 백필
+insert into public.participation_gifticons (email, gifticon_id, sort_order)
+select email, gifticon_id, 0
+from public.participations
+where gifticon_id is not null
+on conflict do nothing;
 
 create table if not exists public.audit_log (
   id          bigint generated always as identity primary key,
@@ -106,6 +123,12 @@ set search_path = public
 as $$
   select exists (
     select 1
+    from participation_gifticons pg
+    join gifticons g on g.id = pg.gifticon_id
+    where pg.email = public.current_email()
+      and g.storage_path = p_object_name
+  ) or exists (
+    select 1
     from participations p
     join gifticons g on g.id = p.gifticon_id
     where p.email = public.current_email()
@@ -121,6 +144,11 @@ set search_path = public
 as $$
   select exists (
     select 1
+    from participation_gifticons pg
+    join gifticons g on g.id = pg.gifticon_id
+    where g.storage_path = p_object_name
+  ) or exists (
+    select 1
     from participations p
     join gifticons g on g.id = p.gifticon_id
     where g.storage_path = p_object_name
@@ -135,7 +163,7 @@ as $$
   select coalesce((select is_open from settings where id = 1), false);
 $$;
 
--- 내부용: 참여 결과 JSON (seq/확률/수량 미포함)
+-- 내부용: 참여 결과 JSON (seq/확률/수량 미포함, 다장 지급 시 gifticons 배열 포함)
 create or replace function public._participation_json(p_email text)
 returns jsonb
 language sql stable security definer
@@ -145,6 +173,21 @@ as $$
     'result', p.result,
     'gifticon_path', g.storage_path,
     'gifticon_label', g.label,
+    'gifticons', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object('path', g2.storage_path, 'label', g2.label)
+          order by pg.sort_order, g2.id
+        )
+        from participation_gifticons pg
+        join gifticons g2 on g2.id = pg.gifticon_id
+        where pg.email = p.email
+      ),
+      case
+        when g.storage_path is not null then jsonb_build_array(jsonb_build_object('path', g.storage_path, 'label', g.label))
+        else '[]'::jsonb
+      end
+    ),
     'created_at', p.created_at
   )
   from participations p
@@ -215,6 +258,7 @@ begin
     new.first_come_count is distinct from old.first_come_count
     or new.draw_mode is distinct from old.draw_mode
     or new.chance_rate is distinct from old.chance_rate
+    or new.chance_reward_count is distinct from old.chance_reward_count
   ) and (old.is_open or exists (select 1 from participations)) then
     raise exception 'FIRST_COME_LOCKED'
       using hint = '이벤트가 열려 있거나 참여 기록이 있으면 추첨 규칙을 바꿀 수 없습니다.';
@@ -232,25 +276,26 @@ create trigger settings_guard
 -- ----------------------------------------------------------------------------
 -- 4. RLS : 일반 사용자는 테이블 직접 접근 불가, 관리자만 관리 테이블 접근
 -- ----------------------------------------------------------------------------
-alter table public.admins         enable row level security;
-alter table public.settings       enable row level security;
-alter table public.whitelist      enable row level security;
-alter table public.gifticons      enable row level security;
-alter table public.participations enable row level security;
-alter table public.audit_log      enable row level security;
+alter table public.admins                  enable row level security;
+alter table public.settings                enable row level security;
+alter table public.whitelist               enable row level security;
+alter table public.gifticons               enable row level security;
+alter table public.participations          enable row level security;
+alter table public.participation_gifticons enable row level security;
+alter table public.audit_log               enable row level security;
 
 revoke all on public.admins, public.settings, public.whitelist, public.gifticons,
-              public.participations, public.audit_log
+              public.participations, public.participation_gifticons, public.audit_log
   from anon, authenticated;
 
 grant select on public.admins, public.settings, public.whitelist, public.gifticons,
-                public.participations, public.audit_log
+                public.participations, public.participation_gifticons, public.audit_log
   to authenticated;
 grant insert, update, delete on public.whitelist to authenticated;
 grant insert, delete on public.gifticons to authenticated;
 grant update (label, pool) on public.gifticons to authenticated;
 -- is_open 은 admin_set_open RPC 로만 변경 가능(컬럼 권한 미부여)
-grant update (first_come_count, unboxing_theme, draw_mode, chance_rate, guaranteed_label, chance_label) on public.settings to authenticated;
+grant update (first_come_count, unboxing_theme, draw_mode, chance_rate, chance_reward_count, guaranteed_label, chance_label) on public.settings to authenticated;
 
 drop policy if exists admins_admin_select on public.admins;
 create policy admins_admin_select on public.admins
@@ -294,6 +339,10 @@ drop policy if exists participations_admin_select on public.participations;
 create policy participations_admin_select on public.participations
   for select to authenticated using (public.is_admin());
 
+drop policy if exists participation_gifticons_admin_select on public.participation_gifticons;
+create policy participation_gifticons_admin_select on public.participation_gifticons
+  for select to authenticated using (public.is_admin());
+
 drop policy if exists audit_log_admin_select on public.audit_log;
 create policy audit_log_admin_select on public.audit_log
   for select to authenticated using (public.is_admin());
@@ -333,16 +382,20 @@ begin
              end,
     'unboxing_theme', coalesce(v_settings.unboxing_theme, 'capsule'),
     'draw_mode', coalesce(v_settings.draw_mode, 'classic'),
+    'chance_reward_count', coalesce(v_settings.chance_reward_count, 2),
     'guaranteed_label', coalesce(nullif(trim(v_settings.guaranteed_label), ''), '확정 캡슐'),
     'chance_label', coalesce(nullif(trim(v_settings.chance_label), ''), '도전 캡슐'),
     'guaranteed_available', exists (
       select 1 from gifticons g
       where g.pool = 'guaranteed'
+        and not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
         and not exists (select 1 from participations p where p.gifticon_id = g.id)
     ),
-    'chance_available', exists (
-      select 1 from gifticons g
+    'chance_available', (
+      select count(*) >= coalesce(v_settings.chance_reward_count, 2)
+      from gifticons g
       where g.pool = 'chance'
+        and not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
         and not exists (select 1 from participations p where p.gifticon_id = g.id)
     ),
     'participation', public._participation_json(v_email)
@@ -350,7 +403,7 @@ begin
 end;
 $$;
 
--- 선물 상자 열기 (1인 1회, 멱등, 완전 직렬화)
+-- 선물 상자 열기 (1인 1회, 멱등, 완전 직렬화, 도전 캡슐 다장 지급 지원)
 drop function if exists public.claim_gift();
 create or replace function public.claim_gift(p_choice text default null)
 returns jsonb
@@ -358,14 +411,15 @@ language plpgsql security definer
 set search_path = public
 as $$
 declare
-  v_email    text := public.current_email();
-  v_settings settings%rowtype;
-  v_done     int;
-  v_total    int;
-  v_remain   int;
-  v_result   text := 'lose';
-  v_gifticon uuid;
-  v_choice   text := null;
+  v_email        text := public.current_email();
+  v_settings     settings%rowtype;
+  v_done         int;
+  v_total        int;
+  v_remain       int;
+  v_reward_count int := 1;
+  v_result       text := 'lose';
+  v_gifticons    uuid[] := '{}';
+  v_choice       text := null;
 begin
   if v_email = '' then
     raise exception 'NOT_AUTHENTICATED';
@@ -395,36 +449,43 @@ begin
       raise exception 'INVALID_CHOICE';
     end if;
     v_choice := p_choice;
+    v_reward_count := case when v_choice = 'chance' then coalesce(v_settings.chance_reward_count, 2) else 1 end;
 
     select count(*) into v_remain
     from gifticons g
     where g.pool = v_choice
+      and not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
       and not exists (select 1 from participations p where p.gifticon_id = g.id);
 
-    if v_remain <= 0 then
+    if v_remain < v_reward_count then
       raise exception 'POOL_EMPTY'
         using hint = '선택한 캡슐의 기프티콘이 모두 소진됐습니다. 남은 캡슐을 선택해 주세요.';
     end if;
 
     if v_choice = 'guaranteed' then
       v_result := 'win';
-    elsif random() * 100 < coalesce(v_settings.chance_rate, 30) then
+    elsif random() * 100 < coalesce(v_settings.chance_rate, 40) then
       v_result := 'win';
     end if;
 
     if v_result = 'win' then
-      select g.id into v_gifticon
-      from gifticons g
-      where g.pool = v_choice
-        and not exists (select 1 from participations p where p.gifticon_id = g.id)
-      order by random()
-      limit 1;
+      select array_agg(sub.id) into v_gifticons
+      from (
+        select g.id
+        from gifticons g
+        where g.pool = v_choice
+          and not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
+          and not exists (select 1 from participations p where p.gifticon_id = g.id)
+        order by random()
+        limit v_reward_count
+      ) sub;
     end if;
   else
     select count(*) into v_total from whitelist;
     select count(*) into v_remain
     from gifticons g
-    where not exists (select 1 from participations p where p.gifticon_id = g.id);
+    where not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
+      and not exists (select 1 from participations p where p.gifticon_id = g.id);
 
     if v_done < v_settings.first_come_count and v_remain > 0 then
       v_result := 'win';
@@ -433,16 +494,26 @@ begin
     end if;
 
     if v_result = 'win' then
-      select g.id into v_gifticon
-      from gifticons g
-      where not exists (select 1 from participations p where p.gifticon_id = g.id)
-      order by random()
-      limit 1;
+      select array_agg(sub.id) into v_gifticons
+      from (
+        select g.id
+        from gifticons g
+        where not exists (select 1 from participation_gifticons pg where pg.gifticon_id = g.id)
+          and not exists (select 1 from participations p where p.gifticon_id = g.id)
+        order by random()
+        limit 1
+      ) sub;
     end if;
   end if;
 
   insert into participations (email, seq, result, choice, gifticon_id)
-  values (v_email, v_done + 1, v_result, v_choice, v_gifticon);
+  values (v_email, v_done + 1, v_result, v_choice, v_gifticons[1]);
+
+  if coalesce(array_length(v_gifticons, 1), 0) > 0 then
+    insert into participation_gifticons (email, gifticon_id, sort_order)
+    select v_email, gid, ord - 1
+    from unnest(v_gifticons) with ordinality as t(gid, ord);
+  end if;
 
   return public._participation_json(v_email);
 end;

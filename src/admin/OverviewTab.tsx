@@ -34,7 +34,11 @@ export default function OverviewTab({ data, reload }: TabProps) {
     ['참여', `${participations.length}명`, whitelist.length ? `참여율 ${Math.round((participations.length / whitelist.length) * 100)}%` : '-'],
     ['기프티콘', `${gifticons.length}장`, isChoice ? `확정 ${guaranteedCount} · 도전 ${chanceCount}` : `배정 ${wins}장 · 남음 ${gifticons.length - wins}장`],
     isChoice
-      ? ['캡슐 선택 모드', `${settings.chance_rate ?? 30}%`, '도전 캡슐 확률 (사용자 비공개)']
+      ? [
+          '캡슐 선택 모드',
+          `${settings.chance_rate ?? 40}% · ${settings.chance_reward_count ?? 2}장`,
+          '도전 확률(비공개) · 당첨 지급 수량',
+        ]
       : ['선착순 확정', `${settings.first_come_count}명`, '이후는 동적 확률 추첨'],
   ]
 

@@ -8,13 +8,15 @@ export default function SettingsTab({ data, reload }: TabProps) {
   const { settings } = data
   const savedTheme = normalizeUnboxingTheme(settings.unboxing_theme)
   const savedMode: DrawMode = settings.draw_mode === 'choice' ? 'choice' : 'classic'
-  const savedRate = settings.chance_rate ?? 30
+  const savedRate = settings.chance_rate ?? 40
+  const savedRewardCount = settings.chance_reward_count ?? 2
   const savedGuaranteedLabel = settings.guaranteed_label?.trim() || '확정 캡슐'
   const savedChanceLabel = settings.chance_label?.trim() || '도전 캡슐'
 
   const [drawMode, setDrawMode] = useState<DrawMode>(savedMode)
   const [firstCome, setFirstCome] = useState(String(settings.first_come_count))
   const [chanceRate, setChanceRate] = useState(String(savedRate))
+  const [rewardCount, setRewardCount] = useState(String(savedRewardCount))
   const [guaranteedLabel, setGuaranteedLabel] = useState(savedGuaranteedLabel)
   const [chanceLabel, setChanceLabel] = useState(savedChanceLabel)
   const [theme, setTheme] = useState<UnboxingTheme>(savedTheme)
@@ -29,10 +31,13 @@ export default function SettingsTab({ data, reload }: TabProps) {
   const firstComeValid = Number.isInteger(firstComeNum) && firstComeNum >= 0
   const rateNum = Number(chanceRate)
   const rateValid = Number.isInteger(rateNum) && rateNum >= 1 && rateNum <= 100
+  const rewardNum = Number(rewardCount)
+  const rewardValid = Number.isInteger(rewardNum) && rewardNum >= 1 && rewardNum <= 5
   const dirty =
     drawMode !== savedMode ||
     firstComeNum !== settings.first_come_count ||
     rateNum !== savedRate ||
+    rewardNum !== savedRewardCount ||
     guaranteedLabel.trim() !== savedGuaranteedLabel ||
     chanceLabel.trim() !== savedChanceLabel ||
     theme !== savedTheme
@@ -43,6 +48,9 @@ export default function SettingsTab({ data, reload }: TabProps) {
     }
     if (drawMode === 'choice' && !rateValid) {
       return setError('도전 캡슐 확률은 1~100 사이의 정수로 입력해 주세요.')
+    }
+    if (drawMode === 'choice' && !rewardValid) {
+      return setError('도전 캡슐 지급 장수는 1~5 사이의 정수로 입력해 주세요.')
     }
     setBusy(true)
     setError(null)
@@ -56,6 +64,7 @@ export default function SettingsTab({ data, reload }: TabProps) {
       patch.draw_mode = drawMode
       patch.first_come_count = firstComeValid ? firstComeNum : settings.first_come_count
       patch.chance_rate = rateValid ? rateNum : savedRate
+      patch.chance_reward_count = rewardValid ? rewardNum : savedRewardCount
     }
     const { error: updateError } = await supabase.from('settings').update(patch).eq('id', 1)
     if (updateError) setError(errorMessage(updateError))
@@ -136,28 +145,49 @@ export default function SettingsTab({ data, reload }: TabProps) {
           </div>
         ) : (
           <div className="space-y-4 rounded-2xl border border-[#17181a]/[0.08] bg-[#f8f9fa] p-4">
-            <div>
-              <label htmlFor="chance-rate" className="block text-sm font-semibold text-[#17181a]">
-                도전 캡슐 당첨 확률 (%)
-              </label>
-              <div className="mt-1 flex items-center gap-2">
-                <input
-                  id="chance-rate"
-                  type="number"
-                  min={1}
-                  max={100}
-                  inputMode="numeric"
-                  className="admin-input w-28"
-                  value={chanceRate}
-                  disabled={ruleLocked}
-                  onChange={(e) => setChanceRate(e.target.value)}
-                />
-                <span className="text-sm font-semibold text-[#5c6066]">%</span>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="chance-rate" className="block text-sm font-semibold text-[#17181a]">
+                  도전 캡슐 당첨 확률 (%)
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    id="chance-rate"
+                    type="number"
+                    min={1}
+                    max={100}
+                    inputMode="numeric"
+                    className="admin-input w-28"
+                    value={chanceRate}
+                    disabled={ruleLocked}
+                    onChange={(e) => setChanceRate(e.target.value)}
+                  />
+                  <span className="text-sm font-semibold text-[#5c6066]">%</span>
+                </div>
               </div>
-              <p className="mt-1 text-xs text-[#5c6066]">
-                받는 사람 화면에는 확률 숫자가 숨겨지고, 한쪽 풀이 소진되면 남은 캡슐만 열 수 있어요.
-              </p>
+              <div>
+                <label htmlFor="chance-reward" className="block text-sm font-semibold text-[#17181a]">
+                  도전 당첨 시 지급 장수
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    id="chance-reward"
+                    type="number"
+                    min={1}
+                    max={5}
+                    inputMode="numeric"
+                    className="admin-input w-28"
+                    value={rewardCount}
+                    disabled={ruleLocked}
+                    onChange={(e) => setRewardCount(e.target.value)}
+                  />
+                  <span className="text-sm font-semibold text-[#5c6066]">장</span>
+                </div>
+              </div>
             </div>
+            <p className="text-xs text-[#5c6066]">
+              확률 숫자는 사용자에게 숨겨지며, 도전 풀 잔여 수량이 지급 장수 미만이면 자동으로 소진 처리돼요.
+            </p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="guaranteed-label" className="block text-xs font-semibold text-[#17181a]">

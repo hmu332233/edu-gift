@@ -27,6 +27,8 @@ export interface ChoiceDrawState {
   remain: number
   /** 도전 캡슐 당첨 확률 (1~100) */
   chanceRate: number
+  /** 도전 캡슐 당첨 시 지급 장수 (기본 1) */
+  rewardCount?: number
 }
 
 /** 캡슐 선택 모드(choice)의 추첨 규칙 — schema.sql claim_gift(p_choice)와 1:1 대응 */
@@ -34,7 +36,8 @@ export function decideChoice(
   state: ChoiceDrawState,
   random: () => number = Math.random,
 ): DrawResult | 'pool-empty' {
-  if (state.remain <= 0) return 'pool-empty'
+  const needed = state.choice === 'chance' ? Math.max(1, state.rewardCount ?? 1) : 1
+  if (state.remain < needed) return 'pool-empty'
   if (state.choice === 'guaranteed') return 'win'
   return random() * 100 < state.chanceRate ? 'win' : 'lose'
 }

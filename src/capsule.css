@@ -7,6 +7,7 @@
   height: 100dvh;
   min-height: 460px;
   overflow: hidden;
+  overscroll-behavior: none;
   isolation: isolate;
   background: radial-gradient(ellipse 85% 60% at 50% 46%, #fafbfb, #f5f6f7 70%);
   background-color: #f5f6f7;
@@ -71,14 +72,14 @@
   font-variant-numeric: tabular-nums;
 }
 .cps:is([data-state='win'], [data-state='empty']) h1 {
-  top: max(40px, 7.5%);
+  top: max(calc(env(safe-area-inset-top) + 26px), 7.5%);
   font-size: 21px;
 }
 .cps:is([data-state='win'], [data-state='empty']) header p {
   opacity: 0;
 }
 .cps.cps-result header p.cps-result-sub {
-  top: calc(max(40px, 7.5%) + 32px);
+  top: calc(max(calc(env(safe-area-inset-top) + 26px), 7.5%) + 30px);
   opacity: 1;
   color: #5c6066;
   font-size: 14px;
@@ -116,12 +117,13 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  visibility: hidden;
+  opacity: 0;
   pointer-events: none;
   z-index: 3;
+  transition: opacity 0.24s ease-out;
 }
 .cps[data-webgl='true'] canvas {
-  visibility: visible;
+  opacity: 1;
 }
 .cps main {
   position: absolute;
@@ -203,7 +205,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  width: min(86vw, 344px);
+  width: min(90vw, 352px);
   z-index: 4;
   transition:
     opacity 0.28s,
@@ -214,9 +216,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 13px;
+  padding: 13px 12px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.88);
   box-shadow:
     0 0 0 1px rgba(23, 24, 26, 0.08),
     0 8px 20px -12px rgba(23, 24, 26, 0.14);
@@ -257,18 +259,24 @@
   min-width: 0;
 }
 .cps-pick-text strong {
-  font-size: 14px;
+  font-size: clamp(13px, 3.6vw, 14px);
   font-weight: 700;
   letter-spacing: -0.025em;
   color: #17181a;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cps-pick-text small {
-  font-size: 11px;
+  font-size: clamp(10.5px, 2.8vw, 11px);
   font-weight: 500;
   letter-spacing: -0.02em;
   color: #70747a;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cps-pick-chance[aria-checked='true'] .cps-pick-text strong {
   color: #ffffff;
@@ -344,15 +352,17 @@
   transition: opacity 0.3s 0.3s;
 }
 
-/* ---------- CSS capsule: shown only when WebGL is unavailable ---------- */
+/* ---------- CSS capsule: smoothly fades out once WebGL is ready ---------- */
 .cps-model {
   position: absolute;
   inset: 0;
   rotate: calc(var(--twist, 0deg) * 0.12);
   pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.24s ease-out;
 }
 .cps[data-webgl='true'] .cps-model {
-  visibility: hidden;
+  opacity: 0;
 }
 .cps-model > i {
   position: absolute;
@@ -443,13 +453,6 @@
 
 /* ---------- result ---------- */
 .cps-card {
-  --rx: 0deg;
-  --ry: 0deg;
-  --mx: 50%;
-  --my: 35%;
-  --glare: 0;
-  --sx: 0px;
-  --sy: 24px;
   position: relative;
   overflow: hidden;
   display: flex;
@@ -462,10 +465,7 @@
   box-shadow:
     0 0 0 1px rgba(23, 24, 26, 0.065),
     0 2px 6px rgba(23, 24, 26, 0.04),
-    var(--sx) var(--sy) 48px -14px rgba(23, 24, 26, 0.16);
-  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry));
-  transform-style: preserve-3d;
-  will-change: transform;
+    0 24px 48px -14px rgba(23, 24, 26, 0.16);
 }
 /* One-shot residual champagne sheen tail flowing out in --flip-dir after 0px handoff */
 .cps-card::before {
@@ -498,31 +498,8 @@
     transform: translate3d(calc(var(--flip-dir, 1) * 78%), 0, 0);
   }
 }
-/* Liquid champagne-silver studio sheen that glides across the card when tilted */
-.cps-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 3;
-  opacity: calc(var(--glare) * 0.62);
-  background:
-    radial-gradient(
-      280px circle at var(--mx) var(--my),
-      rgba(255, 248, 232, 0.46),
-      rgba(255, 255, 255, 0.16) 40%,
-      transparent 72%
-    ),
-    linear-gradient(
-      125deg,
-      rgba(255, 255, 255, 0.22) 0%,
-      transparent 38%,
-      rgba(255, 244, 220, 0.16) 62%,
-      transparent 100%
-    );
-}
 .cps-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -533,6 +510,41 @@
   border-radius: calc(var(--card) * 0.0455);
   background: #fafaf8;
   box-shadow: inset 0 0 0 1px rgba(23, 24, 26, 0.045);
+}
+.cps-stage-multi {
+  padding-bottom: 46px;
+}
+.cps-pager {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  translate: -50% 0;
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 0 0 1px rgba(23, 24, 26, 0.08),
+    0 6px 16px -6px rgba(23, 24, 26, 0.18);
+  backdrop-filter: blur(8px);
+  z-index: 4;
+}
+.cps-pager button {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  color: #5c6066;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+.cps-pager button[aria-selected='true'] {
+  background: #161719;
+  color: #ffffff;
 }
 .cps-stage img {
   display: block;
@@ -740,18 +752,54 @@
   color: var(--ink);
 }
 
+@media (max-width: 374px) {
+  .cps-choice-cards {
+    width: 93vw;
+    gap: 8px;
+  }
+  .cps-pick {
+    padding: 11px 10px;
+    gap: 8px;
+    border-radius: 18px;
+  }
+  .cps-pick-orb {
+    width: 26px;
+    height: 26px;
+  }
+}
 @media (max-height: 560px) {
   .cps:has(.cps-form) :is(canvas, .cps-orb) {
     display: none;
   }
+  .cps-form {
+    top: 40%;
+  }
 }
-@media (max-height: 620px) {
+@media (max-height: 640px) {
   .cps {
+    --orb: min(42vw, 24dvh, 210px);
     --card: min(78vw, 48dvh, 300px);
   }
+  .cps-has-choice[data-state='closed'] h1 {
+    top: 12.5%;
+  }
+  .cps-has-choice[data-state='closed'] header p {
+    top: 19%;
+  }
+  .cps-choice-cards {
+    top: 72%;
+  }
+  .cps-has-choice .cps-open {
+    top: 86.5%;
+    height: 50px;
+  }
   .cps:is([data-state='win'], [data-state='empty']) h1 {
-    top: 28px;
+    top: max(calc(env(safe-area-inset-top) + 18px), 26px);
     font-size: 18px;
+  }
+  .cps.cps-result header p.cps-result-sub {
+    top: calc(max(calc(env(safe-area-inset-top) + 18px), 26px) + 26px);
+    font-size: 13px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

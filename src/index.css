@@ -7,11 +7,16 @@
   body,
   #root {
     min-height: 100%;
+    overscroll-behavior: none;
   }
   body {
     @apply bg-[#f5f6f7] font-sans text-ink antialiased;
     -webkit-tap-highlight-color: transparent;
     word-break: keep-all;
+  }
+  button,
+  a {
+    touch-action: manipulation;
   }
   button:focus-visible,
   a:focus-visible,

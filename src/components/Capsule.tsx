@@ -32,6 +32,7 @@ export function ClosedCapsule({ title, subtitle, children }: { title: string; su
         if (cancelled || !canvas.current) return
         stage.current = createCapsule(canvas.current, {
           still: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          closedOnly: true,
           onFailure: () => {
             drop()
             setReady(false)

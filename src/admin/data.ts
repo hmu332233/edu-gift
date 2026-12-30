@@ -10,6 +10,7 @@ export interface Settings {
   unboxing_theme?: UnboxingTheme | null
   draw_mode?: DrawMode | null
   chance_rate?: number | null
+  chance_reward_count?: number | null
   guaranteed_label?: string | null
   chance_label?: string | null
   updated_at: string
@@ -36,11 +37,17 @@ export interface ParticipationRow {
   gifticon_id: string | null
   created_at: string
 }
+export interface ParticipationGifticonRow {
+  email: string
+  gifticon_id: string
+  sort_order: number
+}
 export interface AdminData {
   settings: Settings
   whitelist: WhitelistRow[]
   gifticons: GifticonRow[]
   participations: ParticipationRow[]
+  participationGifticons: ParticipationGifticonRow[]
 }
 
 export interface TabProps {
@@ -49,11 +56,12 @@ export interface TabProps {
 }
 
 async function fetchAll(): Promise<AdminData> {
-  const [s, w, g, p] = await Promise.all([
+  const [s, w, g, p, pg] = await Promise.all([
     supabase.from('settings').select('*').eq('id', 1).single(),
     supabase.from('whitelist').select('*').order('created_at').order('email'),
     supabase.from('gifticons').select('*').order('created_at').order('id'),
     supabase.from('participations').select('*').order('seq'),
+    supabase.from('participation_gifticons').select('*').order('sort_order'),
   ])
   const failed = [s, w, g, p].find((r) => r.error)
   if (failed?.error) throw failed.error
@@ -62,6 +70,7 @@ async function fetchAll(): Promise<AdminData> {
     whitelist: (w.data ?? []) as WhitelistRow[],
     gifticons: (g.data ?? []) as GifticonRow[],
     participations: (p.data ?? []) as ParticipationRow[],
+    participationGifticons: pg.error ? [] : ((pg.data ?? []) as ParticipationGifticonRow[]),
   }
 }
 

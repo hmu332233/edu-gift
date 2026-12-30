@@ -92,8 +92,9 @@ export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: 
   const assigned = useMemo(() => {
     const map = new Map<string, string>()
     data.participations.forEach((p) => p.gifticon_id && map.set(p.gifticon_id, p.email))
+    data.participationGifticons.forEach((pg) => map.set(pg.gifticon_id, pg.email))
     return map
-  }, [data.participations])
+  }, [data.participations, data.participationGifticons])
 
   const upload = async (files: File[]) => {
     if (locked || busy || files.length === 0) return

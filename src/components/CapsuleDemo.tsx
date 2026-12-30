@@ -12,6 +12,7 @@ export interface CapsuleChoiceConfig {
   chanceLabel: string
   guaranteedAvailable: boolean
   chanceAvailable: boolean
+  chanceRewardCount?: number
 }
 
 export interface CapsuleProps {
@@ -84,8 +85,9 @@ const coupon =
 <text x="330" y="652" font-size="26" font-family="monospace" text-anchor="middle">0000 0000 0000</text>
 <text x="330" y="695" fill="#666" font-family="sans-serif" font-size="19" text-anchor="middle">DEMO · 실제 사용 불가</text></svg>`)
 
-function Result({ prize }: { prize: Prize }) {
+function Result({ prize, count = 1 }: { prize: Prize; count?: number }) {
   const modal = useRef<HTMLDialogElement>(null)
+  const [idx, setIdx] = useState(0)
   if (prize !== 'win')
     return (
       <InteractiveCard>
@@ -94,18 +96,28 @@ function Result({ prize }: { prize: Prize }) {
         </div>
       </InteractiveCard>
     )
+  const multi = count > 1
   return (
     <>
       <InteractiveCard>
-        <div className="cps-stage">
-          <img src={coupon} alt="데모 아메리카노 기프티콘" />
+        <div className={`cps-stage ${multi ? 'cps-stage-multi' : ''}`}>
+          <img src={coupon} alt={`데모 아메리카노 기프티콘 ${multi ? idx + 1 : ''}`.trim()} />
+          {multi ? (
+            <div className="cps-pager" role="tablist" aria-label="받은 기프티콘 전환">
+              {Array.from({ length: count }, (_, i) => (
+                <button key={i} type="button" role="tab" aria-selected={idx === i} onClick={() => setIdx(i)}>
+                  {i + 1}번
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
         <div className="cps-actions">
           <button type="button" onClick={() => modal.current?.showModal()}>
             크게 보기
           </button>
-          <a href={coupon} download="edu-gift.svg">
-            이미지 저장
+          <a href={coupon} download={multi ? `edu-gift-${idx + 1}.svg` : 'edu-gift.svg'}>
+            {multi ? `${idx + 1}번 저장` : '이미지 저장'}
           </a>
         </div>
       </InteractiveCard>
@@ -462,9 +474,13 @@ export default function CapsuleDemo({
     stage.current?.twist(0)
     stage.current?.tilt(0, 0)
   }
+  const chanceRewardCount = choiceConfig?.chanceRewardCount ?? 1
+  const demoWinCount = hasChoice && choice === 'chance' ? chanceRewardCount : 1
   const subtitle = !closed
     ? prize === 'win'
-      ? '선물에 당첨됐어요!'
+      ? demoWinCount > 1
+        ? `선물 ${demoWinCount}장에 당첨됐어요!`
+        : '선물에 당첨됐어요!'
       : '기프티콘 대신 연말 예언이 들었어요'
     : hasChoice
       ? '어떤 캡슐을 열어볼까요?'
@@ -556,7 +572,13 @@ export default function CapsuleDemo({
                   <span className="cps-pick-orb cps-pick-orb-obsidian" aria-hidden="true" />
                   <span className="cps-pick-text">
                     <strong>{choiceConfig.chanceLabel}</strong>
-                    <small>{choiceConfig.chanceAvailable ? '랜덤 확률 도전' : '소진됨'}</small>
+                    <small>
+                      {choiceConfig.chanceAvailable
+                        ? chanceRewardCount > 1
+                          ? `${chanceRewardCount}장 랜덤 도전`
+                          : '랜덤 확률 도전'
+                        : '소진됨'}
+                    </small>
                   </span>
                 </button>
               </div>
@@ -582,7 +604,7 @@ export default function CapsuleDemo({
             ) : null}
           </>
         ) : (
-          <Result key={round} prize={prize} />
+          <Result key={round} prize={prize} count={demoWinCount} />
         )}
       </main>
       {isLive ? (

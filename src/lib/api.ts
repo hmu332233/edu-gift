@@ -6,11 +6,23 @@ import type { UnboxingTheme } from './theme'
 export type DrawMode = 'classic' | 'choice'
 export type CapsuleChoice = 'guaranteed' | 'chance'
 
+export interface ParticipationGifticon {
+  path: string
+  label: string | null
+}
+
 export interface Participation {
   result: 'win' | 'lose'
   gifticon_path: string | null
   gifticon_label: string | null
+  gifticons?: ParticipationGifticon[] | null
   created_at: string
+}
+
+export function participationGifticons(p: Participation): ParticipationGifticon[] {
+  if (p.gifticons && p.gifticons.length > 0) return p.gifticons
+  if (p.gifticon_path) return [{ path: p.gifticon_path, label: p.gifticon_label }]
+  return []
 }
 
 export interface MyStatus {
@@ -21,6 +33,7 @@ export interface MyStatus {
   phase: 'open' | 'before' | 'closed'
   unboxing_theme?: UnboxingTheme | null
   draw_mode?: DrawMode | null
+  chance_reward_count?: number | null
   guaranteed_label?: string | null
   chance_label?: string | null
   guaranteed_available?: boolean | null
