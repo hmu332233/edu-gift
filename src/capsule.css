@@ -595,37 +595,6 @@
     0 2px 6px rgba(23, 24, 26, 0.04),
     0 24px 48px -14px rgba(23, 24, 26, 0.16);
 }
-/* One-shot residual champagne sheen tail flowing out in --flip-dir after 0px handoff */
-.cps-card::before {
-  content: '';
-  position: absolute;
-  inset: -45%;
-  pointer-events: none;
-  z-index: 2;
-  background: linear-gradient(
-    calc(115deg * var(--flip-dir, 1)),
-    transparent 38%,
-    rgba(255, 248, 232, 0.42) 48%,
-    rgba(255, 255, 255, 0.68) 50%,
-    rgba(255, 246, 224, 0.28) 52%,
-    transparent 62%
-  );
-  opacity: 0;
-  animation: cps-landing-sheen 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
-}
-@keyframes cps-landing-sheen {
-  0% {
-    opacity: 0;
-    transform: translate3d(calc(var(--flip-dir, 1) * -45%), 0, 0);
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(calc(var(--flip-dir, 1) * 78%), 0, 0);
-  }
-}
 .cps-stage {
   position: relative;
   flex: 1;
