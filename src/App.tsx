@@ -32,6 +32,7 @@ function MainApp() {
   const [status, setStatus] = useState<MyStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [fresh, setFresh] = useState(false)
+  const [preloadedImage, setPreloadedImage] = useState<Blob | null>(null)
   const userId = session?.user.id
 
   const load = useCallback(() => {
@@ -46,8 +47,9 @@ function MainApp() {
     else setStatus(null)
   }, [userId, load])
 
-  const handleDone = useCallback((p: Participation) => {
+  const handleDone = useCallback((p: Participation, blob?: Blob | null) => {
     setFresh(true)
+    setPreloadedImage(blob ?? null)
     setStatus((prev) => (prev ? { ...prev, participation: p } : prev))
   }, [])
 
@@ -72,6 +74,7 @@ function MainApp() {
         name={name}
         participation={status.participation}
         loadImage={downloadGifticon}
+        initialImage={preloadedImage}
         settle={fresh}
         footer={adminLink}
       />
@@ -83,12 +86,25 @@ function MainApp() {
   if (!status.is_open) {
     return <NoticeScreen kind={status.phase === 'closed' ? 'closed' : 'before'} onRetry={load} footer={adminLink} />
   }
+  const choiceConfig =
+    status.draw_mode === 'choice'
+      ? {
+          guaranteedLabel: status.guaranteed_label?.trim() || '확정 캡슐',
+          chanceLabel: status.chance_label?.trim() || '도전 캡슐',
+          guaranteedAvailable: Boolean(status.guaranteed_available),
+          chanceAvailable: Boolean(status.chance_available),
+        }
+      : null
+
   return (
     <UnboxingScreen
       theme={normalizeUnboxingTheme(status.unboxing_theme)}
       name={name}
+      choiceConfig={choiceConfig}
       onClaim={claimGift}
+      loadImage={downloadGifticon}
       onDone={handleDone}
+      onRefreshStatus={load}
       footer={adminLink}
     />
   )

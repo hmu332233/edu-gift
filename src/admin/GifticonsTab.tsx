@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { errorMessage } from '../lib/api'
+import { errorMessage, type CapsuleChoice } from '../lib/api'
 import { extensionFor, formatBytes, sha256Hex, validateImageMeta } from '../lib/files'
 import { BUCKET, supabase } from '../lib/supabase'
 import type { GifticonRow, TabProps } from './data'
@@ -68,11 +68,13 @@ function shortGifticonId(id: string): string {
 export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: GifticonsTabProps) {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [uploadPool, setUploadPool] = useState<CapsuleChoice>('guaranteed')
   const [logs, setLogs] = useState<UploadLog[]>([])
   const [error, setError] = useState<string | null>(null)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const locked = data.settings.is_open
+  const isChoiceMode = data.settings.draw_mode === 'choice'
 
   useEffect(() => {
     if (!focusId) return
@@ -122,6 +124,7 @@ export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: 
           sha256,
           // 파일명에는 내부 정보가 섞일 수 있어 수신자용 라벨로 쓰지 않는다(필요하면 '라벨 수정'으로 입력)
           label: null,
+          pool: isChoiceMode ? uploadPool : 'guaranteed',
           content_type: file.type,
           size_bytes: file.size,
         })
@@ -155,6 +158,14 @@ export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: 
     await reload()
   }
 
+  const togglePool = async (row: GifticonRow) => {
+    const next: CapsuleChoice = (row.pool ?? 'guaranteed') === 'guaranteed' ? 'chance' : 'guaranteed'
+    setError(null)
+    const { error: updateError } = await supabase.from('gifticons').update({ pool: next }).eq('id', row.id)
+    if (updateError) setError(errorMessage(updateError))
+    await reload()
+  }
+
   const remove = async (row: GifticonRow) => {
     if (!window.confirm(`'${row.label ?? '기프티콘'}'을 삭제할까요? 되돌릴 수 없어요.`)) return
     setError(null)
@@ -177,7 +188,30 @@ export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: 
       ) : null}
 
       <section className="admin-card">
-        <h2 className="text-lg font-bold tracking-[-0.025em] text-[#17181a]">기프티콘 올리기</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold tracking-[-0.025em] text-[#17181a]">기프티콘 올리기</h2>
+          {isChoiceMode ? (
+            <div className="inline-flex rounded-full bg-[#eceef0] p-1 text-xs font-semibold" role="radiogroup" aria-label="업로드할 캡슐 풀">
+              {(
+                [
+                  ['guaranteed', `${data.settings.guaranteed_label?.trim() || '확정 캡슐'} (100%)`],
+                  ['chance', `${data.settings.chance_label?.trim() || '도전 캡슐'} (확률)`],
+                ] as const
+              ).map(([pool, text]) => (
+                <button
+                  key={pool}
+                  type="button"
+                  role="radio"
+                  aria-checked={uploadPool === pool}
+                  onClick={() => setUploadPool(pool)}
+                  className={`rounded-full px-3 py-1 transition ${uploadPool === pool ? 'bg-[#161719] text-white' : 'text-[#5c6066]'}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
         <div
           onDragOver={(e) => {
             e.preventDefault()
@@ -238,14 +272,35 @@ export default function GifticonsTab({ data, reload, focusId, onFocusHandled }: 
                   <p className="mt-2 truncate text-sm font-semibold text-[#17181a]" title={row.label ?? ''}>
                     {row.label || `기프티콘 #${shortGifticonId(row.id)}`}
                   </p>
+                  {isChoiceMode ? (
+                    <span
+                      className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        row.pool === 'chance' ? 'bg-[#161719] text-white' : 'bg-[#eceef0] text-[#17181a]'
+                      }`}
+                    >
+                      {row.pool === 'chance'
+                        ? data.settings.chance_label?.trim() || '도전 캡슐'
+                        : data.settings.guaranteed_label?.trim() || '확정 캡슐'}
+                    </span>
+                  ) : null}
                   <p className="text-xs text-[#5c6066]">{formatBytes(row.size_bytes)}</p>
                   <p className={`mt-1 truncate text-xs font-semibold ${owner ? 'text-[#17181a]' : 'text-[#5c6066]'}`} title={owner}>
                     {owner ? `배정됨 · ${owner}` : '미배정'}
                   </p>
-                  <div className="mt-2 flex gap-3 text-xs font-semibold">
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">
                     <button type="button" className="text-[#17181a] underline-offset-2 hover:underline disabled:text-[#5c6066]/60" disabled={locked} onClick={() => void rename(row)}>
                       라벨 수정
                     </button>
+                    {isChoiceMode ? (
+                      <button
+                        type="button"
+                        className="text-[#5c6066] underline-offset-2 hover:text-[#17181a] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={locked || Boolean(owner)}
+                        onClick={() => void togglePool(row)}
+                      >
+                        풀 이동
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="text-[#b42318] underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-[#5c6066]/60 disabled:no-underline"

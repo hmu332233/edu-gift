@@ -48,7 +48,15 @@ export default function ResultsTab({ data, reload, onInspectGifticon }: ResultsT
                     <td className="px-3 py-2.5">
                       {p.email}
                     </td>
-                    <td className="px-3 py-2.5">{p.seq <= firstCome ? '선착순' : '랜덤'}</td>
+                    <td className="px-3 py-2.5">
+                      {p.choice
+                        ? p.choice === 'guaranteed'
+                          ? data.settings.guaranteed_label?.trim() || '확정 캡슐'
+                          : data.settings.chance_label?.trim() || '도전 캡슐'
+                        : p.seq <= firstCome
+                          ? '선착순'
+                          : '랜덤'}
+                    </td>
                     <td className="px-3 py-2.5">
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${win ? 'bg-[#161719] text-white' : 'bg-[#eceef0] text-[#5c6066]'}`}>
                         {win ? '당첨' : '미당첨'}

@@ -22,6 +22,23 @@ export function decide(state: DrawState, random: () => number = Math.random): Dr
   return 'lose'
 }
 
+export interface ChoiceDrawState {
+  choice: 'guaranteed' | 'chance'
+  remain: number
+  /** 도전 캡슐 당첨 확률 (1~100) */
+  chanceRate: number
+}
+
+/** 캡슐 선택 모드(choice)의 추첨 규칙 — schema.sql claim_gift(p_choice)와 1:1 대응 */
+export function decideChoice(
+  state: ChoiceDrawState,
+  random: () => number = Math.random,
+): DrawResult | 'pool-empty' {
+  if (state.remain <= 0) return 'pool-empty'
+  if (state.choice === 'guaranteed') return 'win'
+  return random() * 100 < state.chanceRate ? 'win' : 'lose'
+}
+
 export interface SimulationInput {
   /** 초대 인원 */
   total: number

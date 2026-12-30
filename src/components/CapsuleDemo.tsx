@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { errorMessage, type Participation } from '../lib/api'
-import { YEAR_END_FORTUNES } from '../lib/fortune'
+import { errorMessage, type CapsuleChoice, type Participation } from '../lib/api'
+import { pickFortune, YEAR_END_FORTUNES } from '../lib/fortune'
+import { playFlip, playLand, playPop, playTwist, prefetchSounds, unlockSound } from '../lib/sound'
 import { CapsuleModel } from './Capsule'
 import type { CapsuleStage } from './CapsuleStage'
+import InteractiveCard from './InteractiveCard'
 import '../capsule.css'
+
+export interface CapsuleChoiceConfig {
+  guaranteedLabel: string
+  chanceLabel: string
+  guaranteedAvailable: boolean
+  chanceAvailable: boolean
+}
 
 export interface CapsuleProps {
   name?: string
-  onClaim?: () => Promise<Participation>
-  onDone?: (p: Participation) => void
+  choiceConfig?: CapsuleChoiceConfig | null
+  onClaim?: (choice?: CapsuleChoice) => Promise<Participation>
+  loadImage?: (path: string) => Promise<Blob>
+  onDone?: (p: Participation, preloadedImage?: Blob | null) => void
+  onRefreshStatus?: () => void
   footer?: ReactNode
 }
 
@@ -16,6 +28,25 @@ type Prize = 'win' | 'empty'
 const storageKey = 'edu-gift-capsule-demo'
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v: number) => Math.min(1, Math.max(-1, v))
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.decoding = 'async'
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+async function blobToHtmlImage(blob: Blob): Promise<HTMLImageElement | null> {
+  const url = URL.createObjectURL(blob)
+  try {
+    return await loadHtmlImage(url)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 function saved(): Prize | null {
   try {
@@ -57,30 +88,55 @@ function Result({ prize }: { prize: Prize }) {
   const modal = useRef<HTMLDialogElement>(null)
   if (prize !== 'win')
     return (
-      <article className="cps-card cps-empty">
-        <p>{YEAR_END_FORTUNES[0]}</p>
-      </article>
+      <InteractiveCard>
+        <div className="cps-stage cps-fortune-stage">
+          <p>{YEAR_END_FORTUNES[0]}</p>
+        </div>
+      </InteractiveCard>
     )
   return (
-    <article className="cps-card">
-      <img src={coupon} alt="데모 아메리카노 기프티콘" />
-      <div className="cps-actions">
-        <button onClick={() => modal.current?.showModal()}>크게 보기</button>
-        <a href={coupon} download="edu-gift.svg">
-          이미지 저장
-        </a>
-      </div>
+    <>
+      <InteractiveCard>
+        <div className="cps-stage">
+          <img src={coupon} alt="데모 아메리카노 기프티콘" />
+        </div>
+        <div className="cps-actions">
+          <button type="button" onClick={() => modal.current?.showModal()}>
+            크게 보기
+          </button>
+          <a href={coupon} download="edu-gift.svg">
+            이미지 저장
+          </a>
+        </div>
+      </InteractiveCard>
       <dialog ref={modal} aria-label="기프티콘 원본" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
         <img src={coupon} alt="데모 아메리카노 기프티콘 원본" />
-        <button onClick={() => modal.current?.close()}>닫기</button>
+        <button type="button" onClick={() => modal.current?.close()}>
+          닫기
+        </button>
       </dialog>
-    </article>
+    </>
   )
 }
 
-export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsuleProps = {}) {
+export default function CapsuleDemo({
+  name,
+  choiceConfig,
+  onClaim,
+  loadImage,
+  onDone,
+  onRefreshStatus,
+  footer,
+}: CapsuleProps = {}) {
   const isLive = Boolean(onClaim && onDone)
-  const [prize, setPrize] = useState<Prize | null>(() => (isLive ? null : saved()))
+  const hasChoice = Boolean(choiceConfig)
+  const [choice, setChoice] = useState<CapsuleChoice>(() => {
+    if (!choiceConfig) return 'guaranteed'
+    if (choiceConfig.guaranteedAvailable) return 'guaranteed'
+    if (choiceConfig.chanceAvailable) return 'chance'
+    return 'guaranteed'
+  })
+  const [prize, setPrize] = useState<Prize | null>(() => (isLive || hasChoice ? null : saved()))
   const [opening, setOpening] = useState(false)
   const [round, setRound] = useState(0)
   const [ready, setReady] = useState(false)
@@ -93,13 +149,35 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
   const pending = useRef<Prize | null>(null)
   const animDone = useRef(false)
   const liveResult = useRef<Participation | null>(null)
+  const preloadedBlob = useRef<Blob | null>(null)
   const alive = useRef(true)
   const asked = useRef(false)
   const busy = useRef(false)
   const closed = prize === null
 
+  const allSoldOut = Boolean(
+    choiceConfig && !choiceConfig.guaranteedAvailable && !choiceConfig.chanceAvailable,
+  )
+
+  // 한쪽 캡슐이 소진되면 남은 캡슐로 자동 전환
+  useEffect(() => {
+    if (!choiceConfig) return
+    if (choice === 'guaranteed' && !choiceConfig.guaranteedAvailable && choiceConfig.chanceAvailable) {
+      setChoice('chance')
+    } else if (choice === 'chance' && !choiceConfig.chanceAvailable && choiceConfig.guaranteedAvailable) {
+      setChoice('guaranteed')
+    }
+  }, [choice, choiceConfig])
+
+  // 3D 캡슐 재질·빛을 선택한 캡슐(확정/도전)에 맞춰 부드럽게 전환
+  useEffect(() => {
+    if (!hasChoice || !ready) return
+    stage.current?.setVariant(choice, false)
+  }, [choice, hasChoice, ready])
+
   useEffect(() => {
     alive.current = true
+    prefetchSounds()
     return () => {
       alive.current = false
     }
@@ -118,6 +196,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     pending.current = null
     animDone.current = false
     liveResult.current = null
+    preloadedBlob.current = null
     try {
       if (value === null) localStorage.removeItem(storageKey)
     } catch {
@@ -135,18 +214,26 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     pending.current = null
     animDone.current = false
     liveResult.current = null
+    preloadedBlob.current = null
     setReady(false)
     setOpening(false)
-    setError(errorMessage(err))
+    const msg = errorMessage(err)
+    setError(msg)
+    if (msg.includes('소진')) onRefreshStatus?.()
     setRound((r) => r + 1)
   }
   function tryCompleteLive() {
     if (!animDone.current || !liveResult.current || !onDone) return
     const result = liveResult.current
+    const blob = preloadedBlob.current
     liveResult.current = null
+    preloadedBlob.current = null
     animDone.current = false
-    if (!reduced()) navigator.vibrate?.(18)
-    onDone(result)
+    if (!reduced()) {
+      navigator.vibrate?.(18)
+      playLand()
+    }
+    onDone(result, blob)
   }
   function finish() {
     if (isLive) {
@@ -158,7 +245,10 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     setPrize(pending.current)
     pending.current = null
     setOpening(false)
-    if (!reduced()) navigator.vibrate?.(18)
+    if (!reduced()) {
+      navigator.vibrate?.(18)
+      playLand()
+    }
   }
   useEffect(() => {
     let cancelled = false
@@ -179,6 +269,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
         .then(({ createCapsule }) => {
           if (cancelled || busy.current || !surface.current) return
           stage.current = createCapsule(surface.current, { still: media.matches, onFailure: fallback })
+          if (hasChoice) stage.current.setVariant(choice, true)
           setReady(true)
         })
         .catch(() => {
@@ -222,18 +313,21 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
   }, [])
 
   function open() {
-    if (busy.current || prize !== null) return
+    if (busy.current || prize !== null || allSoldOut) return
     busy.current = true
     drag.current = undefined
     setError(null)
+    unlockSound()
+    const selectedChoice: CapsuleChoice | undefined = hasChoice ? choice : undefined
     if (isLive && onClaim && onDone) {
       animDone.current = false
       liveResult.current = null
+      preloadedBlob.current = null
       if (reduced()) {
         clear()
         setReady(false)
         setOpening(true)
-        void onClaim()
+        void onClaim(selectedChoice)
           .then((p) => {
             if (alive.current) onDone(p)
           })
@@ -244,17 +338,40 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
       }
       setOpening(true)
       navigator.vibrate?.([8, 46, 8, 46, 10])
-      const claimPromise = onClaim()
-        .then((p) => {
+      playTwist()
+      const claimPromise = onClaim(selectedChoice)
+        .then(async (p) => {
           if (!alive.current || !busy.current) return
           liveResult.current = p
+          if (p.result === 'win' && p.gifticon_path && loadImage) {
+            const blob = await Promise.race([
+              loadImage(p.gifticon_path).catch(() => null),
+              new Promise<null>((r) => window.setTimeout(() => r(null), 2400)),
+            ])
+            if (!alive.current || !busy.current) return
+            preloadedBlob.current = blob
+            const img = blob ? await blobToHtmlImage(blob) : null
+            if (!alive.current || !busy.current) return
+            stage.current?.setCardFront({ kind: 'win', image: img, label: p.gifticon_label })
+          } else {
+            stage.current?.setCardFront({
+              kind: 'empty',
+              fortune: pickFortune(`${name ?? ''}:${p.created_at}`),
+            })
+          }
           tryCompleteLive()
         })
         .catch((e) => {
           if (alive.current) resetLive(e)
         })
-      const snap = () => navigator.vibrate?.([22, 28, 10])
-      const onFlip = () => navigator.vibrate?.(14)
+      const snap = () => {
+        navigator.vibrate?.([22, 28, 10])
+        playPop()
+      }
+      const onFlip = () => {
+        navigator.vibrate?.(14)
+        playFlip(liveResult.current?.result === 'win')
+      }
       if (stage.current) {
         stage.current.play(
           snap,
@@ -271,7 +388,14 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
       }
       return
     }
-    pending.current = draw()
+    const result: Prize = hasChoice
+      ? choice === 'guaranteed'
+        ? 'win'
+        : Math.random() < 0.45
+          ? 'win'
+          : 'empty'
+      : draw()
+    pending.current = result
     if (reduced()) {
       clear()
       setReady(false)
@@ -280,9 +404,22 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     }
     setOpening(true)
     navigator.vibrate?.([8, 46, 8, 46, 10])
-    const snap = () => navigator.vibrate?.([22, 28, 10])
-    const onFlip = () => navigator.vibrate?.(14)
+    playTwist()
+    const snap = () => {
+      navigator.vibrate?.([22, 28, 10])
+      playPop()
+    }
+    const onFlip = () => {
+      navigator.vibrate?.(14)
+      playFlip(result === 'win')
+    }
     if (stage.current) {
+      const frontReady =
+        result === 'win'
+          ? loadHtmlImage(coupon).then((img) => {
+              stage.current?.setCardFront({ kind: 'win', image: img })
+            })
+          : Promise.resolve(stage.current.setCardFront({ kind: 'empty', fortune: YEAR_END_FORTUNES[0] }))
       stage.current.play(
         snap,
         finish,
@@ -291,7 +428,7 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
           stage.current = undefined
           setReady(false)
         },
-        { onFlip, onDirection: setFlipDir },
+        { ready: frontReady, onFlip, onDirection: setFlipDir },
       )
     } else {
       timers.current.push(window.setTimeout(snap, 440), window.setTimeout(finish, 1140))
@@ -325,20 +462,34 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
     stage.current?.twist(0)
     stage.current?.tilt(0, 0)
   }
+  const subtitle = hasChoice
+    ? choice === 'guaranteed'
+      ? name
+        ? `${name} 님 · 100% 확정 선물`
+        : '100% 확정 선물'
+      : name
+        ? `${name} 님 · 확률로 스페셜 선물 도전`
+        : '확률로 스페셜 선물 도전'
+    : name
+      ? `${name} 님의 선물`
+      : '01 / 01'
+
   return (
     <div
-      className="cps"
+      className={`cps ${hasChoice ? 'cps-has-choice' : ''}`}
       style={{ '--flip-dir': flipDir } as CSSProperties}
       data-state={closed ? (opening ? 'opening' : 'closed') : prize}
+      data-variant={hasChoice ? choice : 'guaranteed'}
       data-webgl={ready}
       onPointerUpCapture={askMotion}
       onKeyDownCapture={askMotion}
       onPointerMove={look}
       onPointerLeave={() => !busy.current && !drag.current && stage.current?.tilt(0, 0)}
     >
+      <div className="cps-measure" aria-hidden="true" />
       <header>
         <h1>EDU Gift</h1>
-        <p>{name ? `${name} 님의 선물` : '01 / 01'}</p>
+        <p>{subtitle}</p>
       </header>
       <canvas aria-hidden="true" ref={surface} />
       <main aria-live="polite">
@@ -348,13 +499,14 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
               className="cps-orb"
               aria-label="캡슐을 탭하거나 옆으로 비틀어 열기"
               tabIndex={-1}
-              disabled={opening}
+              disabled={opening || allSoldOut}
               onClick={(e) => {
                 // Pointer taps are resolved on pointerup; this is the keyboard path.
                 if (e.detail === 0) open()
               }}
               onPointerDown={(e) => {
-                if (!e.isPrimary || e.button !== 0 || busy.current) return
+                if (!e.isPrimary || e.button !== 0 || busy.current || allSoldOut) return
+                unlockSound()
                 e.currentTarget.setPointerCapture(e.pointerId)
                 drag.current = { id: e.pointerId, x: e.clientX, moved: false }
               }}
@@ -368,8 +520,53 @@ export default function CapsuleDemo({ name, onClaim, onDone, footer }: CapsulePr
             >
               <CapsuleModel />
             </button>
-            <button className="cps-open" disabled={opening} onClick={open}>
-              {opening ? '열리는 중…' : '열어보기'}
+            {choiceConfig ? (
+              <div className="cps-choice" role="radiogroup" aria-label="캡슐 선택">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={choice === 'guaranteed'}
+                  disabled={opening || !choiceConfig.guaranteedAvailable}
+                  onClick={() => {
+                    unlockSound()
+                    setChoice('guaranteed')
+                    setError(null)
+                  }}
+                >
+                  <i className="cps-dot cps-dot-pearl" aria-hidden="true" />
+                  <span>{choiceConfig.guaranteedLabel}</span>
+                  {!choiceConfig.guaranteedAvailable ? <small>소진됨</small> : null}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={choice === 'chance'}
+                  disabled={opening || !choiceConfig.chanceAvailable}
+                  onClick={() => {
+                    unlockSound()
+                    setChoice('chance')
+                    setError(null)
+                  }}
+                >
+                  <i className="cps-dot cps-dot-obsidian" aria-hidden="true" />
+                  <span>{choiceConfig.chanceLabel}</span>
+                  {!choiceConfig.chanceAvailable ? <small>소진됨</small> : null}
+                </button>
+              </div>
+            ) : null}
+            <button
+              className="cps-open"
+              disabled={opening || allSoldOut}
+              onPointerDown={unlockSound}
+              onClick={open}
+            >
+              {allSoldOut
+                ? '모든 선물 소진'
+                : opening
+                  ? '열리는 중…'
+                  : choiceConfig
+                    ? `${choice === 'guaranteed' ? choiceConfig.guaranteedLabel : choiceConfig.chanceLabel} 열기`
+                    : '열어보기'}
             </button>
             {error ? (
               <p className="cps-error" role="alert">

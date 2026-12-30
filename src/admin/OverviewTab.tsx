@@ -25,11 +25,17 @@ export default function OverviewTab({ data, reload }: TabProps) {
     setBusy(false)
   }
 
+  const isChoice = settings.draw_mode === 'choice'
+  const guaranteedCount = gifticons.filter((g) => (g.pool ?? 'guaranteed') === 'guaranteed').length
+  const chanceCount = gifticons.filter((g) => g.pool === 'chance').length
+
   const cards: [string, string, string][] = [
     ['초대 인원', `${whitelist.length}명`, `미참여 ${whitelist.length - participations.length}명`],
     ['참여', `${participations.length}명`, whitelist.length ? `참여율 ${Math.round((participations.length / whitelist.length) * 100)}%` : '-'],
-    ['기프티콘', `${gifticons.length}장`, `배정 ${wins}장 · 남음 ${gifticons.length - wins}장`],
-    ['선착순 확정', `${settings.first_come_count}명`, '이후는 동적 확률 추첨'],
+    ['기프티콘', `${gifticons.length}장`, isChoice ? `확정 ${guaranteedCount} · 도전 ${chanceCount}` : `배정 ${wins}장 · 남음 ${gifticons.length - wins}장`],
+    isChoice
+      ? ['캡슐 선택 모드', `${settings.chance_rate ?? 30}%`, '도전 캡슐 확률 (사용자 비공개)']
+      : ['선착순 확정', `${settings.first_come_count}명`, '이후는 동적 확률 추첨'],
   ]
 
   return (

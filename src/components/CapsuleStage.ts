@@ -7,11 +7,23 @@ const seam = -0.01
 const split = Math.acos(seam)
 const distance = 9
 const elevation = 0.125
+
+// Single source of truth for card geometry — matches DOM `.cps-card` 1:1.
+export const CARD_ASPECT = 1.32
+export const CARD_RADIUS_RATIO = 24 / 330
 const CARD_W = 1.5
-const CARD_H = 1.88
-const CARD_R = 0.125
+const CARD_H = CARD_W * CARD_ASPECT
+const CARD_R = CARD_W * CARD_RADIUS_RATIO
 const CARD_DEPTH = 0.022
+const FRONT_FACE_Z = CARD_DEPTH / 2 + 0.008
 const LAND_Z = 1.7
+
+export interface CardFrontSpec {
+  kind: 'win' | 'empty'
+  image?: HTMLImageElement | ImageBitmap | null
+  label?: string | null
+  fortune?: string
+}
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas')
@@ -76,6 +88,8 @@ function scatter() {
     uniforms: {
       power: { value: 1 },
       fade: { value: 1 },
+      silhouette: { value: 1 },
+      tint: { value: 0 },
       shift: { value: new T.Vector2() },
     },
     vertexShader: `
@@ -89,10 +103,14 @@ function scatter() {
     fragmentShader: `
       varying vec3 n;
       varying float h;
-      uniform float power,fade;
+      uniform float power,fade,silhouette,tint;
       uniform vec2 shift;
       void over(inout vec4 dst,vec3 c,float a){
         dst=vec4(c*a+dst.rgb*(1.-a),a+dst.a*(1.-a));
+      }
+      float sdRoundRect(vec2 p, vec2 b, float r){
+        vec2 q=abs(p)-b+r;
+        return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
       }
       void main(){
         vec3 N=normalize(n);
@@ -111,12 +129,24 @@ function scatter() {
         float core=exp(-(p.x*p.x/.05+p.y*p.y/.008));
         float band=exp(-max(0.,h)*5.)*smoothstep(.15,.8,N.z);
         float lift=smoothstep(1.,2.6,power);
-        float warm=(.36*wide+.2*band+.42*pool)*power+lift*.3;
-        float hot=(.8*pool+.6*core)*power+lift*.5*wide;
-        vec3 rgb=mix(vec3(1.,.86,.62),vec3(1.,.94,.79),clamp(hot*1.3,0.,1.));
+
+        // Diffused silhouette of the gift card suspended inside the frosted dome.
+        vec2 cp=N.xy-vec2(.02,.07)+shift*1.45;
+        float dCard=sdRoundRect(cp,vec2(.17,.22),.045);
+        float blur=mix(.13,.075,lift)+edge*.12;
+        float sil=smoothstep(blur,-.045,dCard)*smoothstep(.04,.42,N.z)*smoothstep(.0,.18,h)*silhouette;
+        float occ=1.-sil*.22;
+
+        float warm=(.36*wide+.2*band+.42*pool)*power*occ+lift*.3;
+        float hot=(.8*pool+.6*core)*power*occ+lift*.5*wide;
+        vec3 baseGlow=mix(vec3(1.,.86,.62),vec3(1.,.74,.34),tint);
+        vec3 hotGlow=mix(vec3(1.,.94,.79),vec3(1.,.90,.66),tint);
+        vec3 rgb=mix(baseGlow,hotGlow,clamp(hot*1.3,0.,1.));
         over(acc,rgb,clamp(warm+hot*.6,0.,1.)*fade);
+        // Subtle warm-ceramic depth shadow from the inner card silhouette.
+        over(acc,mix(vec3(.72,.66,.57),vec3(.22,.19,.15),tint),sil*(.12+lift*.06)*fade);
         // The thick glass edge catches the studio light.
-        over(acc,vec3(.92),.95*pow(edge,2.8)*(.5+.5*smoothstep(-.7,.5,N.y-N.x))*fade);
+        over(acc,mix(vec3(.92),vec3(.76,.74,.70),tint),.95*pow(edge,2.8)*(.5+.5*smoothstep(-.7,.5,N.y-N.x))*fade);
         gl_FragColor=vec4(acc.rgb/max(acc.a,1e-4),acc.a);
         #include <colorspace_fragment>
       }`,
@@ -209,8 +239,149 @@ function capsule(env: T.Texture) {
   )
   tray.rotation.x = -pi / 2
   tray.position.y = seam + half - 0.004
-  bottom.add(bowl, groove, band, tray)
-  return { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap }
+
+  // 360° bayonet-unzipping champagne light filament along the steel ring seam.
+  const seamMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: {
+      progress: { value: 0 },
+      opacity: { value: 0 },
+      dir: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 vPos;
+      void main() {
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vPos;
+      uniform float progress, opacity, dir;
+      void main() {
+        // Angle starting from front-center (0) wrapping around the ring in rotation direction.
+        float ang = atan(vPos.x * dir, vPos.y);
+        float norm = fract(ang / 6.2831853 + 1.0);
+        float arc = smoothstep(progress + 0.08, progress - 0.08, norm);
+        float lead = exp(-pow((norm - progress) / 0.06, 2.0)) * smoothstep(0.02, 0.12, progress) * smoothstep(1.0, 0.88, progress);
+        vec3 col = mix(vec3(1.0, 0.92, 0.74), vec3(1.0, 0.99, 0.95), lead);
+        float a = clamp(arc * 0.82 + lead * 0.65, 0.0, 1.0) * opacity;
+        gl_FragColor = vec4(col, a);
+      }`,
+  })
+  const seamLight = new T.Mesh(new T.TorusGeometry(1.015, 0.011, 12, 128), seamMat)
+  seamLight.rotation.x = pi / 2
+  seamLight.position.y = seam + half * 0.55
+  seamLight.renderOrder = 4
+
+  bottom.add(bowl, groove, band, tray, seamLight)
+  return { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap, seamMat }
+}
+
+// Soft rising champagne bokeh motes drifting gracefully out of the capsule tray.
+function lightMotes() {
+  const count = 36
+  const map = radial(
+    [
+      [0, '#ffffff'],
+      [0.28, '#fff7e2ee'],
+      [0.62, '#ffe8b855'],
+      [1, '#ffe8b800'],
+    ],
+    64,
+  )
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+  })
+  const mesh = new T.InstancedMesh(new T.PlaneGeometry(0.095, 0.095), material, count)
+  const dummy = new T.Object3D()
+  const motes = Array.from({ length: count }, (_, i) => {
+    const a = (i / count) * pi * 2 + Math.random() * 0.45
+    const r = 0.22 + Math.random() * 0.92
+    return {
+      x0: Math.cos(a) * r,
+      z0: Math.sin(a) * r * 0.65 + 0.35,
+      vy: 0.78 + Math.random() * 1.05,
+      vx: Math.cos(a) * (0.24 + Math.random() * 0.4),
+      phase: Math.random() * pi * 2,
+      freq: 2.2 + Math.random() * 2.8,
+      size: 0.48 + Math.random() * 0.92,
+      delay: Math.random() * 0.42,
+    }
+  })
+  mesh.frustumCulled = false
+  mesh.visible = false
+  mesh.renderOrder = 8
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const life = 2.45
+  function update(age: number) {
+    mesh.visible = age > 0 && age < life + 0.45
+    if (!mesh.visible) return
+    motes.forEach((m, i) => {
+      const t = age - m.delay
+      if (t <= 0 || t >= life) {
+        dummy.scale.setScalar(0)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(i, dummy.matrix)
+        return
+      }
+      const p = t / life
+      const env = Math.sin(p * pi)
+      const twinkle = 0.72 + 0.28 * Math.sin(t * m.freq * 2.2 + m.phase)
+      const drift = Math.sin(t * m.freq + m.phase) * 0.1
+      dummy.position.set(
+        m.x0 + m.vx * t + drift,
+        seam + 0.12 + m.vy * t - 0.14 * t * t,
+        m.z0 + t * 0.32,
+      )
+      dummy.rotation.set(0, 0, t * 0.7 + m.phase)
+      dummy.scale.setScalar(m.size * env * twinkle)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(i, dummy.matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+  }
+  return { mesh, material, map, update }
+}
+
+// Delicate thin luminous ring expanding softly from the capsule seam on pop & flip.
+function shockRing() {
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: T.AdditiveBlending,
+    uniforms: {
+      progress: { value: 0 },
+      alpha: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform float progress, alpha;
+      void main() {
+        float d = length(vUv - 0.5) * 2.0;
+        float radius = mix(0.22, 0.96, progress);
+        float width = mix(0.055, 0.014, progress);
+        float ring = exp(-pow((d - radius) / width, 2.0));
+        vec3 col = mix(vec3(1.0, 0.91, 0.72), vec3(1.0, 0.98, 0.92), ring);
+        gl_FragColor = vec4(col, ring * alpha);
+      }`,
+  })
+  const mesh = new T.Mesh(new T.PlaneGeometry(5.6, 5.6), mat)
+  mesh.visible = false
+  mesh.renderOrder = 6
+  return { mesh, mat }
 }
 
 function confetti() {
@@ -296,7 +467,7 @@ function roundedShape(w: number, h: number, r: number) {
 }
 
 function normalizedCardFace(w: number, h: number, r: number) {
-  const g = new T.ShapeGeometry(roundedShape(w, h, r), 12)
+  const g = new T.ShapeGeometry(roundedShape(w, h, r), 16)
   const pos = g.attributes.position
   const uv = new Float32Array(pos.count * 2)
   for (let i = 0; i < pos.count; i++) {
@@ -308,35 +479,37 @@ function normalizedCardFace(w: number, h: number, r: number) {
 }
 
 function cardBackTexture() {
-  const map = canvasTexture(640, 800, (ctx) => {
+  const W = 660
+  const H = Math.round(W * CARD_ASPECT)
+  const map = canvasTexture(W, H, (ctx) => {
     // Warm pearl-ceramic gradient echoing the frosted capsule.
-    const bg = ctx.createLinearGradient(0, 0, 640, 800)
+    const bg = ctx.createLinearGradient(0, 0, W, H)
     bg.addColorStop(0, '#fcfbf9')
     bg.addColorStop(0.5, '#f6f4ee')
     bg.addColorStop(1, '#eeece6')
     ctx.fillStyle = bg
-    ctx.fillRect(0, 0, 640, 800)
+    ctx.fillRect(0, 0, W, H)
 
     // Subtle champagne aura in the center.
-    const glow = ctx.createRadialGradient(320, 390, 20, 320, 390, 340)
-    glow.addColorStop(0, 'rgba(255, 237, 198, 0.48)')
+    const glow = ctx.createRadialGradient(W / 2, H * 0.48, 20, W / 2, H * 0.48, 340)
+    glow.addColorStop(0, 'rgba(255, 237, 198, 0.5)')
     glow.addColorStop(0.55, 'rgba(255, 241, 212, 0.16)')
     glow.addColorStop(1, 'rgba(255, 241, 212, 0)')
     ctx.fillStyle = glow
-    ctx.fillRect(0, 0, 640, 800)
+    ctx.fillRect(0, 0, W, H)
 
     // Delicate inset hairline frame.
     const pad = 34
     const rr = 34
-    ctx.strokeStyle = 'rgba(23, 24, 26, 0.08)'
+    ctx.strokeStyle = 'rgba(23, 24, 26, 0.075)'
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.roundRect(pad, pad, 640 - pad * 2, 800 - pad * 2, rr)
+    ctx.roundRect(pad, pad, W - pad * 2, H - pad * 2, rr)
     ctx.stroke()
 
     // Subtle 4-point starlight mark above the wordmark.
     ctx.save()
-    ctx.translate(320, 322)
+    ctx.translate(W / 2, H * 0.405)
     ctx.fillStyle = '#c8b48a'
     ctx.beginPath()
     ctx.moveTo(0, -18)
@@ -352,16 +525,198 @@ function cardBackTexture() {
     ctx.fillStyle = '#17181a'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.font = '700 54px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif'
-    ctx.fillText('EDU Gift', 320, 404)
+    ctx.font = '700 56px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif'
+    ctx.fillText('EDU Gift', W / 2, H * 0.5)
 
     // Subtle micro caption.
     ctx.fillStyle = '#8b8e93'
     ctx.font = '600 18px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif'
-    ctx.fillText('GIFT CAPSULE', 320, 462)
+    ctx.fillText('GIFT CAPSULE', W / 2, H * 0.568)
   })
   map.anisotropy = 4
   return map
+}
+
+function wrapKoreanLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
+  const words = text.split(/\s+/)
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word
+    if (ctx.measureText(next).width <= maxWidth) {
+      line = next
+    } else {
+      if (line) lines.push(line)
+      line = word
+    }
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+// Paints the EXACT 1:1 layout of the DOM `.cps-card` onto the 3D card front face (660 × 871, 2x of 330px).
+function paintCardFront(canvas: HTMLCanvasElement, spec?: CardFrontSpec) {
+  const W = canvas.width
+  const H = canvas.height
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, W, H)
+
+  // Pure white ceramic card surface matching DOM `#ffffff`.
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, W, H)
+
+  // Outer 1px hairline border (2px on 2x canvas) matching DOM `box-shadow: 0 0 0 1px rgba(23,24,26,0.065)`.
+  const outerR = Math.round(W * CARD_RADIUS_RATIO)
+  ctx.strokeStyle = 'rgba(23, 24, 26, 0.065)'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.roundRect(1, 1, W - 2, H - 2, outerR)
+  ctx.stroke()
+
+  const pad = Math.round(W * 0.0424) // 14px at 330px -> 28px at 660px
+
+  if (!spec || spec.kind === 'win') {
+    const gap = Math.round(W * 0.0242) // 8px -> 16px
+    const mt = Math.round(W * 0.0364) // 12px -> 24px
+    const btnH = Math.round(W * 0.1455) // 48px -> 96px
+    const stageR = Math.round(W * 0.0455) // 15px -> 30px
+    const stagePad = Math.round(W * 0.0242) // 8px -> 16px
+
+    const stageX = pad
+    const stageY = pad
+    const stageW = W - pad * 2
+    const stageH = H - pad * 2 - mt - btnH
+
+    // Inner recessed gifticon stage matching `.cps-stage`.
+    ctx.save()
+    ctx.fillStyle = '#fafaf8'
+    ctx.beginPath()
+    ctx.roundRect(stageX, stageY, stageW, stageH, stageR)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(23, 24, 26, 0.045)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.clip()
+
+    if (spec?.image) {
+      const iw = 'naturalWidth' in spec.image ? spec.image.naturalWidth : spec.image.width
+      const ih = 'naturalHeight' in spec.image ? spec.image.naturalHeight : spec.image.height
+      if (iw > 0 && ih > 0) {
+        const innerX = stageX + stagePad
+        const innerY = stageY + stagePad
+        const innerW = stageW - stagePad * 2
+        const innerH = stageH - stagePad * 2
+        const scale = Math.min(innerW / iw, innerH / ih)
+        const dw = iw * scale
+        const dh = ih * scale
+        const dx = innerX + (innerW - dw) / 2
+        const dy = innerY + (innerH - dh) / 2
+        ctx.save()
+        ctx.beginPath()
+        ctx.roundRect(dx, dy, dw, dh, Math.round(W * 0.024))
+        ctx.clip()
+        ctx.drawImage(spec.image, dx, dy, dw, dh)
+        ctx.restore()
+      }
+    }
+    ctx.restore()
+
+    // Bottom pill actions matching `.cps-actions`.
+    const btnY = stageY + stageH + mt
+    const btnW = (stageW - gap) / 2
+    const btnR = btnH / 2
+
+    // Secondary pill (`크게 보기`)
+    ctx.fillStyle = '#f0f1f3'
+    ctx.beginPath()
+    ctx.roundRect(pad, btnY, btnW, btnH, btnR)
+    ctx.fill()
+    ctx.fillStyle = '#17181a'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `600 ${Math.round(W * 0.0455)}px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif`
+    ctx.fillText('크게 보기', pad + btnW / 2, btnY + btnH / 2 + 1)
+
+    // Primary pill (`이미지 저장`)
+    ctx.fillStyle = '#161719'
+    ctx.beginPath()
+    ctx.roundRect(pad + btnW + gap, btnY, btnW, btnH, btnR)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText('이미지 저장', pad + btnW + gap + btnW / 2, btnY + btnH / 2 + 1)
+  } else {
+    // Fortune card matching `.cps-empty`.
+    const stageR = Math.round(W * 0.0455)
+    const stageX = pad
+    const stageY = pad
+    const stageW = W - pad * 2
+    const stageH = H - pad * 2
+
+    ctx.save()
+    const bg = ctx.createRadialGradient(
+      W / 2,
+      H * 0.46,
+      20,
+      W / 2,
+      H * 0.46,
+      stageW * 0.65,
+    )
+    bg.addColorStop(0, 'rgba(255, 241, 210, 0.42)')
+    bg.addColorStop(0.55, 'rgba(250, 249, 245, 0.9)')
+    bg.addColorStop(1, '#fafaf8')
+    ctx.fillStyle = bg
+    ctx.beginPath()
+    ctx.roundRect(stageX, stageY, stageW, stageH, stageR)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(23, 24, 26, 0.045)'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.restore()
+
+    const quote = spec.fortune || ''
+    ctx.fillStyle = '#17181a'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const fontSize = Math.round(W * 0.053)
+    ctx.font = `600 ${fontSize}px "Pretendard Variable", "Apple SD Gothic Neo", -apple-system, sans-serif`
+    const lines = wrapKoreanLines(ctx, quote, stageW - 96)
+    const lh = Math.round(fontSize * 1.65)
+    const startY = H * 0.5 - ((lines.length - 1) * lh) / 2
+    lines.forEach((line, idx) => ctx.fillText(line, W / 2, startY + idx * lh))
+  }
+}
+
+// Color-accurate card front material: subtle 3D shading at grazing angles while spinning,
+// smoothly converging to 100.0% exact sRGB match when flat-facing the viewer at handoff.
+function cardFrontMaterial(map: T.CanvasTexture) {
+  return new T.ShaderMaterial({
+    transparent: true,
+    toneMapped: false,
+    uniforms: {
+      map: { value: map },
+      opacity: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      void main() {
+        vUv = uv;
+        vNormal = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      uniform sampler2D map;
+      uniform float opacity;
+      void main() {
+        vec4 tex = texture2D(map, vUv);
+        float facing = clamp(vNormal.z, 0.0, 1.0);
+        float shade = mix(0.86, 1.0, smoothstep(0.0, 0.88, facing));
+        gl_FragColor = vec4(tex.rgb * shade, tex.a * opacity);
+        #include <colorspace_fragment>
+      }`,
+  })
 }
 
 function sheenMaterial() {
@@ -387,13 +742,37 @@ function sheenMaterial() {
         float band = exp(-pow((diag - sweep) / 0.14, 2.0));
         float core = exp(-pow((diag - sweep) / 0.055, 2.0));
         vec3 col = mix(vec3(1.0, 0.95, 0.84), vec3(1.0), core);
-        float a = (band * 0.42 + core * 0.35) * alpha;
+        float a = (band * 0.36 + core * 0.28) * alpha;
         gl_FragColor = vec4(col, a);
       }`,
   })
 }
 
-function buildCard(env: T.Texture, shadowMap: T.Texture) {
+// Soft studio drop-shadow texture matching DOM `.cps-card` elevation shadow 1:1.
+function cardShadowTexture() {
+  return canvasTexture(512, 640, (ctx) => {
+    ctx.save()
+    ctx.shadowColor = 'rgba(23, 24, 26, 0.22)'
+    ctx.shadowBlur = 52
+    ctx.shadowOffsetX = 0
+    ctx.shadowOffsetY = 26
+    ctx.fillStyle = 'rgba(23, 24, 26, 0.08)'
+    ctx.beginPath()
+    ctx.roundRect(106, 108, 300, 396, 24)
+    ctx.fill()
+    ctx.restore()
+    // Erase the opaque center so only the exterior studio shadow remains.
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = '#000'
+    ctx.beginPath()
+    ctx.roundRect(106, 108, 300, 396, 24)
+    ctx.fill()
+    ctx.restore()
+  })
+}
+
+function buildCard(env: T.Texture) {
   const group = new T.Group()
   group.visible = false
 
@@ -404,13 +783,15 @@ function buildCard(env: T.Texture, shadowMap: T.Texture) {
     bevelThickness: 0.007,
     bevelSize: 0.006,
     bevelSegments: 3,
-    curveSegments: 12,
+    curveSegments: 16,
   })
   rimGeo.translate(0, 0, -CARD_DEPTH / 2)
   const rimMat = new T.MeshStandardMaterial({
-    color: 0xe6e1d6,
+    color: 0xe6e2d8,
+    emissive: 0xfff3d8,
+    emissiveIntensity: 0,
     metalness: 0.65,
-    roughness: 0.3,
+    roughness: 0.28,
     envMap: env,
     envMapIntensity: 0.85,
     transparent: true,
@@ -433,57 +814,66 @@ function buildCard(env: T.Texture, shadowMap: T.Texture) {
     opacity: 0,
   })
   const backFace = new T.Mesh(faceGeo, backMat)
-  backFace.position.z = CARD_DEPTH / 2 + 0.008
+  backFace.position.z = FRONT_FACE_Z
   backFace.renderOrder = 7
 
-  // Front face matches the pure white DOM card (#fff) seamlessly at handoff.
-  const frontMat = new T.MeshPhysicalMaterial({
-    color: 0xffffff,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.24,
-    roughness: 0.24,
-    metalness: 0.02,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.22,
-    envMap: env,
-    envMapIntensity: 0.35,
-    transparent: true,
-    opacity: 0,
-  })
+  // Color-exact front face matching the DOM card 1:1 at handoff.
+  const frontCanvas = document.createElement('canvas')
+  frontCanvas.width = 660
+  frontCanvas.height = Math.round(660 * CARD_ASPECT)
+  paintCardFront(frontCanvas)
+  const frontMap = new T.CanvasTexture(frontCanvas)
+  frontMap.colorSpace = T.SRGBColorSpace
+  frontMap.anisotropy = 4
+  const frontMat = cardFrontMaterial(frontMap)
   const frontFace = new T.Mesh(faceGeo, frontMat)
   frontFace.rotation.y = pi
-  frontFace.position.z = -(CARD_DEPTH / 2 + 0.008)
+  frontFace.position.z = -FRONT_FACE_Z
   frontFace.renderOrder = 7
 
   // Specular light-sweep overlay across the front face as it reveals.
   const sheenMat = sheenMaterial()
   const sheenMesh = new T.Mesh(faceGeo, sheenMat)
   sheenMesh.rotation.y = pi
-  sheenMesh.position.z = -(CARD_DEPTH / 2 + 0.011)
+  sheenMesh.position.z = -(FRONT_FACE_Z + 0.003)
   sheenMesh.renderOrder = 8
 
-  // Soft studio drop shadow behind the card.
+  // World-locked studio drop shadow plane (stays camera-facing; never back-face culled during 180° flip).
+  const cardShadeMap = cardShadowTexture()
   const shadeMat = new T.MeshBasicMaterial({
-    map: shadowMap,
+    map: cardShadeMap,
     transparent: true,
     opacity: 0,
     depthWrite: false,
     depthTest: false,
   })
-  const shade = new T.Mesh(new T.PlaneGeometry(2.55, 2.95), shadeMat)
-  shade.position.set(0, -0.1, -0.04)
+  const shade = new T.Mesh(new T.PlaneGeometry(CARD_W * (512 / 300), CARD_H * (640 / 396)), shadeMat)
+  shade.visible = false
   shade.renderOrder = 6
 
-  group.add(shade, rim, backFace, frontFace, sheenMesh)
+  group.add(rim, backFace, frontFace, sheenMesh)
   return {
     group,
+    shade,
     rimMat,
     backMat,
     frontMat,
     sheenMat,
     shadeMat,
+    cardShadeMap,
     backMap,
-    materials: [rimMat, backMat, frontMat],
+    frontMap,
+    frontCanvas,
+    frontFace,
+    setFront(spec: CardFrontSpec) {
+      paintCardFront(frontCanvas, spec)
+      frontMap.needsUpdate = true
+    },
+    setOpacity(v: number) {
+      rimMat.opacity = v
+      backMat.opacity = v
+      frontMat.uniforms.opacity.value = v
+    },
   }
 }
 
@@ -494,11 +884,11 @@ export interface CapsuleOptions {
 }
 
 export interface PlayOptions {
-  /** Optional promise (e.g. live claim API) that must settle before the final 180° flip. */
+  /** Optional promise (e.g. live claim API + gifticon preload) that settles before the 180° flip. */
   ready?: Promise<unknown>
   /** Fires at the 90° midpoint of the card flip (ideal for a subtle haptic accent). */
   onFlip?: () => void
-  /** Reports the chosen flip direction (+1 or -1) so the DOM card can match its landing tilt. */
+  /** Reports the chosen flip direction (+1 or -1). */
   onDirection?: (dir: 1 | -1) => void
 }
 
@@ -515,7 +905,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
   camera.lookAt(0, 0, 0)
   const env = studio(renderer)
   const root = new T.Group()
-  const { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap } = capsule(env.texture)
+  const { top, bottom, glass, glow, ceramic, steel, tray, groove, trayMap, seamMat } = capsule(env.texture)
   root.add(bottom, top)
 
   // Soft studio contact shadow drifting towards the lower right.
@@ -545,6 +935,25 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
   contact.position.set(0.14, -1.001, 0.05)
   contact.renderOrder = -1
 
+  // Warm low-saturation champagne light spill grounding the glowing capsule on the studio floor.
+  const floorGlowMap = radial([
+    [0, '#f3dab066'],
+    [0.36, '#f5e2c038'],
+    [0.7, '#f7ebd414'],
+    [1, '#f7ebd400'],
+  ])
+  const floorGlowMat = new T.MeshBasicMaterial({
+    map: floorGlowMap,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+  })
+  const floorGlow = new T.Mesh(new T.PlaneGeometry(1, 1), floorGlowMat)
+  floorGlow.rotation.x = -pi / 2
+  floorGlow.scale.set(2.9, 2.9, 1)
+  floorGlow.position.set(0.06, -1.0004, 0.12)
+  floorGlow.renderOrder = -1
+
   // Flash & champagne halo when the halves let go and when the card flips.
   const flareMap = radial([
     [0, '#ffffffff'],
@@ -569,16 +978,41 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
   bloom.scale.setScalar(2.2)
   bloom.renderOrder = 5
 
-  const card = buildCard(env.texture, shadowMap)
+  const card = buildCard(env.texture)
   const pieces = confetti()
+  const motes = lightMotes()
+  const halo = shockRing()
+  halo.mesh.position.set(0, seam, 0.2)
   const key = new T.DirectionalLight(0xffffff, 1.45)
   const keyHome = new T.Vector3(-4.8, 5.2, 4.4)
   key.position.copy(keyHome)
   const fill = new T.HemisphereLight(0xffffff, 0xe8e7e4, 1.65)
-  scene.add(shadow, contact, root, bloom, flare, card.group, pieces.mesh, key, fill)
+  scene.add(
+    shadow,
+    contact,
+    floorGlow,
+    root,
+    bloom,
+    flare,
+    halo.mesh,
+    card.shade,
+    card.group,
+    motes.mesh,
+    pieces.mesh,
+    key,
+    fill,
+  )
 
   let viewHeight = 600,
     cardWidth = 300
+  function measureCardWidth(w: number, h: number) {
+    const probe = canvas.parentElement?.querySelector<HTMLElement>('.cps-measure')
+    if (probe) {
+      const rect = probe.getBoundingClientRect()
+      if (rect.width > 0) return rect.width
+    }
+    return h <= 620 ? Math.min(w * 0.78, h * 0.48, 300) : Math.min(w * 0.78, h * 0.44, 330)
+  }
   function size() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -590,7 +1024,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     camera.updateProjectionMatrix()
     renderer.setSize(w, h, false)
     viewHeight = h
-    cardWidth = h <= 620 ? Math.min(w * 0.78, h * 0.5) : Math.min(w * 0.78, h * 0.44, 330)
+    cardWidth = measureCardWidth(w, h)
   }
   const observer = new ResizeObserver(size)
   observer.observe(canvas)
@@ -603,7 +1037,19 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     failed = false
   const target = new T.Vector2(),
     pose = new T.Vector2()
-  const motion = { age0: 0, age1: 0, twist: 0, eased: 0, shake: 0, power: 1, camDist: distance }
+  const motion = {
+    age0: 0,
+    age1: 0,
+    moteAge: 0,
+    twist: 0,
+    eased: 0,
+    shake: 0,
+    power: 1,
+    seamGlow: 0,
+    seamArc: 0,
+    camDist: distance,
+    cardOpacity: 0,
+  }
   const clock = new T.Timer()
   function render() {
     if (disposed || failed || document.hidden) return
@@ -619,19 +1065,43 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       top.position.y = Math.abs(twist) * 0.05
       const breath = still ? 0 : 0.055 * Math.sin(t * 1.7)
       glow.uniforms.power.value = 1 + breath + Math.abs(twist) * 0.9
+      const absTwist = Math.abs(twist)
+      seamMat.uniforms.progress.value = Math.min(1, absTwist * 1.12)
+      seamMat.uniforms.opacity.value = Math.min(0.92, absTwist * 1.05)
+      seamMat.uniforms.dir.value = twist < 0 ? -1 : 1
+      floorGlowMat.opacity = 0.26 + breath * 0.6 + absTwist * 0.34
     } else {
       glow.uniforms.power.value = motion.power
+      seamMat.uniforms.opacity.value = motion.seamGlow
+      seamMat.uniforms.progress.value = motion.seamArc
       camera.position.set(0, Math.sin(elevation) * motion.camDist, Math.cos(elevation) * motion.camDist)
       camera.lookAt(0, 0, 0)
+      card.setOpacity(motion.cardOpacity)
+      if (card.group.visible && card.shadeMat.opacity > 0.001) {
+        card.shade.visible = true
+        card.shade.quaternion.copy(camera.quaternion)
+        card.shade.position.set(
+          card.group.position.x,
+          card.group.position.y - Math.sin(elevation) * 0.06 - 0.02 * card.group.scale.y,
+          card.group.position.z - Math.cos(elevation) * 0.06,
+        )
+        // Shadow narrows realistically as the card passes edge-on (90°), then restores 1:1 at 180°.
+        const widthFactor = 0.28 + 0.72 * Math.abs(Math.cos(card.group.rotation.y))
+        card.shade.scale.set(card.group.scale.x * widthFactor, card.group.scale.y, 1)
+      } else {
+        card.shade.visible = false
+      }
     }
-    root.position.x = motion.shake * Math.sin(t * 95)
+    root.position.x = motion.shake * Math.sin(t * 88)
     glow.uniforms.shift.value.set(pose.x * 0.1, -pose.y * 0.07)
     key.position.set(keyHome.x + pose.x * 3.4, keyHome.y - pose.y * 2.2, keyHome.z)
-    glass.envMapRotation.y = steel.envMapRotation.y = ceramic.envMapRotation.y = pose.x * 0.9
+    glass.envMapRotation.y = steel.envMapRotation.y = ceramic.envMapRotation.y = pose.x * 0.9 + twist * 0.5
     steel.envMapRotation.x = pose.y * 0.35
     pieces.update(motion.age0, motion.age1)
+    motes.update(motion.moteAge)
     renderer.render(scene, camera)
   }
+
   function lost() {
     if (failed || disposed) return
     failed = true
@@ -655,15 +1125,26 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       motion,
       root.rotation,
       root.position,
+      root.scale,
       top.position,
       top.rotation,
+      bottom.position,
       card.group.position,
       card.group.rotation,
       card.group.scale,
-      card.materials,
       card.shadeMat,
+      card.rimMat,
       card.sheenMat.uniforms.sweep,
       card.sheenMat.uniforms.alpha,
+      floorGlowMat,
+      glow.uniforms.silhouette,
+      glow.uniforms.tint,
+      glass.color,
+      glass.emissive,
+      ceramic.color,
+      steel.color,
+      halo.mat.uniforms.progress,
+      halo.mat.uniforms.alpha,
     ])
     renderer.setAnimationLoop(null)
     canvas.removeEventListener('webglcontextlost', lost)
@@ -671,8 +1152,12 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       trayMap,
       shadowMap,
       contactMap,
+      floorGlowMap,
       flareMap,
+      motes.map,
+      card.cardShadeMap,
       card.backMap,
+      card.frontMap,
       env,
     ])
     scene.traverse((o) => {
@@ -683,6 +1168,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       }
     })
     pieces.mesh.dispose()
+    motes.mesh.dispose()
     resources.forEach((r) => r.dispose())
     scene.clear()
     clock.dispose()
@@ -704,20 +1190,53 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
     twist(amount: number) {
       motion.twist = amount
     },
+    setCardFront(spec: CardFrontSpec) {
+      if (!disposed) card.setFront(spec)
+    },
+    /** Smoothly morphs the 3D capsule finish between pearl-white ('guaranteed') and smoky obsidian-gold ('chance'). */
+    setVariant(variant: 'guaranteed' | 'chance', immediate = false) {
+      if (disposed || timeline) return
+      const isChance = variant === 'chance'
+      const gCol = new T.Color(isChance ? 0x2b2d33 : 0xbfbfbd)
+      const gEmi = new T.Color(isChance ? 0x1c1e23 : 0x7c7c7a)
+      const cCol = new T.Color(isChance ? 0x23252a : 0xf7f6f1)
+      const sCol = new T.Color(isChance ? 0x9c927d : 0xa3a4a3)
+      const tintTarget = isChance ? 1 : 0
+      if (immediate) {
+        glass.color.copy(gCol)
+        glass.emissive.copy(gEmi)
+        ceramic.color.copy(cCol)
+        steel.color.copy(sCol)
+        glow.uniforms.tint.value = tintTarget
+        return
+      }
+      const dur = 0.46
+      gsap.to(glass.color, { r: gCol.r, g: gCol.g, b: gCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      gsap.to(glass.emissive, { r: gEmi.r, g: gEmi.g, b: gEmi.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      gsap.to(ceramic.color, { r: cCol.r, g: cCol.g, b: cCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      gsap.to(steel.color, { r: sCol.r, g: sCol.g, b: sCol.b, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      gsap.to(glow.uniforms.tint, { value: tintTarget, duration: dur, ease: 'power2.out', overwrite: 'auto' })
+      gsap.fromTo(
+        root.scale,
+        { x: 0.968, y: 0.968, z: 0.968 },
+        { x: 1, y: 1, z: 1, duration: 0.42, ease: 'power3.out', overwrite: 'auto' },
+      )
+    },
     /** snap: halves let go · land: swap in the DOM card · done: scene is empty. */
     play(snap: () => void, land: () => void, done: () => void, options: PlayOptions = {}) {
       if (timeline || disposed) return
+      size()
       const sign: 1 | -1 = motion.eased < 0 ? -1 : 1
       options.onDirection?.(sign)
-      const cut = 0.44
+      const tensionEnd = 0.4
+      const cut = 0.48 // Includes an 80ms breath-holding micro-beat right before the pop!
 
-      // Exact optical-axis landing target: dead-center on viewport, parallel to screen plane,
-      // and scaled to match the DOM card width 1:1.
+      // Exact optical-axis landing target with perspective compensation for the card's front face Z-plane.
       const landY = Math.sin(elevation) * LAND_Z
       const landZ = Math.cos(elevation) * LAND_Z
       const dCard = distance - LAND_Z
-      const pxPerUnit = viewHeight / (2 * dCard * Math.tan((camera.fov * pi) / 360))
-      const fit = cardWidth / (CARD_W * pxPerUnit)
+      const K = viewHeight / (2 * Math.tan((camera.fov * pi) / 360))
+      const fit = (cardWidth * dCard) / (CARD_W * K + cardWidth * FRONT_FACE_Z)
 
       const fading = [ceramic, steel, tray.material as T.Material, groove.material as T.Material]
       motion.power = glow.uniforms.power.value
@@ -733,10 +1252,11 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
         hoverTween = undefined
 
         const ft = (flipTimeline = gsap.timeline({ onComplete: done }))
-        const flipDur = 0.58
-        const handoffAt = 0.44 // ~82% through flip: front face squarely facing viewer
+        const flipDur = 0.68
+        // Handoff happens right when 100% of rotation, translation, and scale have settled to exact 1:1.
+        const handoffAt = flipDur
 
-        // Hero 180° Y-flip with weighted deceleration + exact screen-center glide.
+        // Hero 180° Y-flip with graceful buoyant apex and exact 1:1 dead-center landing.
         ft.to(
           card.group.rotation,
           { y: sign * pi, x: -elevation, z: 0, duration: flipDur, ease: 'power3.inOut' },
@@ -744,38 +1264,48 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
         )
           .to(
             card.group.position,
-            { x: 0, y: landY, z: landZ, duration: flipDur, ease: 'power3.inOut' },
+            { x: 0, z: landZ, duration: flipDur, ease: 'power3.inOut' },
             0,
           )
+          .to(card.group.position, { y: landY + 0.2, duration: 0.24, ease: 'power2.out' }, 0)
+          .to(card.group.position, { y: landY, duration: flipDur - 0.24, ease: 'power3.out' }, 0.24)
           .to(
             card.group.scale,
-            { x: fit, y: fit, z: fit, duration: flipDur, ease: 'back.out(1.08)' },
+            { x: fit, y: fit, z: fit, duration: flipDur, ease: 'power3.out' },
             0,
           )
-          // Subtle depth kick & champagne halo pulse right at the 90° edge-on midpoint.
-          .call(() => options.onFlip?.(), [], 0.25)
-          .to(motion, { camDist: distance - 0.22, duration: 0.24, ease: 'power2.in' }, 0.04)
-          .to(motion, { camDist: distance, duration: 0.34, ease: 'power2.out' }, 0.28)
-          .set(bloom.position, { x: 0, y: landY, z: landZ - 0.35 }, 0.2)
-          .fromTo(bloom.scale, { x: 1.6, y: 1.6 }, { x: 4.1, y: 4.1, duration: 0.52, ease: 'power2.out' }, 0.22)
-          .fromTo(bloomMat, { opacity: 0 }, { opacity: 0.68, duration: 0.12, ease: 'power2.out' }, 0.22)
-          .to(bloomMat, { opacity: 0, duration: 0.42, ease: 'power2.out' }, 0.34)
-          // Secondary celebratory confetti burst on flip reveal.
-          .to(motion, { age1: 2.35, duration: 2.35, ease: 'none' }, 0.24)
-          // Diagonal gloss sheen sweeping across the white front face.
-          .set(card.sheenMat.uniforms.alpha, { value: 1 }, 0.28)
+          // Subtle depth kick, 90° bevel rim glint & champagne halo pulse right at edge-on midpoint.
+          .call(() => options.onFlip?.(), [], 0.28)
+          .to(card.rimMat, { emissiveIntensity: 0.62, duration: 0.12, ease: 'power2.out' }, 0.22)
+          .to(card.rimMat, { emissiveIntensity: 0, duration: 0.2, ease: 'power2.out' }, 0.34)
+          .to(motion, { camDist: distance - 0.22, duration: 0.26, ease: 'power2.in' }, 0.04)
+          .to(motion, { camDist: distance, duration: 0.36, ease: 'power2.out' }, 0.3)
+          .set(bloom.position, { x: 0, y: landY, z: landZ - 0.35 }, 0.22)
+          .fromTo(bloom.scale, { x: 1.5, y: 1.5 }, { x: 4.1, y: 4.1, duration: 0.54, ease: 'power2.out' }, 0.24)
+          .fromTo(bloomMat, { opacity: 0 }, { opacity: 0.62, duration: 0.12, ease: 'power2.out' }, 0.24)
+          .to(bloomMat, { opacity: 0, duration: 0.42, ease: 'power2.out' }, 0.36)
+          // Secondary celebratory confetti burst + delicate halo ripple on flip reveal.
+          .to(motion, { age1: 2.35, duration: 2.35, ease: 'none' }, 0.26)
+          .set(halo.mesh, { visible: true }, 0.24)
+          .set(halo.mesh.position, { x: 0, y: landY, z: landZ - 0.3 }, 0.24)
+          .fromTo(halo.mat.uniforms.progress, { value: 0.08 }, { value: 1, duration: 0.56, ease: 'power2.out' }, 0.24)
+          .fromTo(halo.mat.uniforms.alpha, { value: 0.48 }, { value: 0, duration: 0.56, ease: 'power2.out' }, 0.24)
+          .set(halo.mesh, { visible: false }, 0.82)
+          // Subtle diagonal gloss sheen sweeping across the real front face (finishes cleanly by handoff).
+          .set(card.sheenMat.uniforms.alpha, { value: 1 }, 0.32)
           .fromTo(
             card.sheenMat.uniforms.sweep,
             { value: -0.35 },
-            { value: 1.55, duration: 0.46, ease: 'power2.out' },
-            0.28,
+            { value: 1.55, duration: 0.36, ease: 'power2.out' },
+            0.32,
           )
-          // Seamless handoff: DOM card mounts and finishes the last ~20° while 3D card dissolves cleanly.
+          .to(card.sheenMat.uniforms.alpha, { value: 0, duration: 0.08, ease: 'power1.out' }, handoffAt - 0.06)
+          // Zero-seam handoff: 3D card is 100% flat & pixel-locked to DOM card, then cross-dissolves cleanly.
           .call(land, [], handoffAt)
-          .to(card.materials, { opacity: 0, duration: 0.14, ease: 'power1.out' }, handoffAt)
-          .to(card.shadeMat, { opacity: 0, duration: 0.14, ease: 'power1.out' }, handoffAt)
-          .to(card.sheenMat.uniforms.alpha, { value: 0, duration: 0.14, ease: 'power1.out' }, handoffAt)
-          .set(card.group, { visible: false }, handoffAt + 0.16)
+          .to(motion, { cardOpacity: 0, duration: 0.12, ease: 'power1.out' }, handoffAt)
+          .to(card.shadeMat, { opacity: 0, duration: 0.12, ease: 'power1.out' }, handoffAt)
+          .set(card.group, { visible: false }, handoffAt + 0.13)
+          .set(card.shade, { visible: false }, handoffAt + 0.13)
       }
 
       if (options.ready) {
@@ -791,75 +1321,97 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
       }
 
       const tl = (timeline = gsap.timeline())
-      // Phase 1: Anticipation — rattle, twist, champagne core heating up, subtle camera push-in.
-      tl.to(motion, { shake: 0.028, duration: 0.1, ease: 'power1.in' }, 0)
-        .to(root.rotation, { z: '+=0.035', duration: 0.045, repeat: 7, yoyo: true, ease: 'sine.inOut' }, 0.04)
-        .to(motion, { power: 3.2, duration: cut, ease: 'power2.in' }, 0)
-        .to(motion, { camDist: distance - 0.34, duration: cut, ease: 'power2.in' }, 0)
-        .to(top.rotation, { y: sign * 0.92, duration: cut, ease: 'power2.in' }, 0)
-        .to(top.position, { y: 0.048, duration: cut, ease: 'power2.in' }, 0)
+      seamMat.uniforms.dir.value = sign
+      motion.seamArc = seamMat.uniforms.progress.value
+      motion.seamGlow = seamMat.uniforms.opacity.value
+      // Phase 1: Anticipation — organic squash, rattle, twist from current angle (no reverse snap),
+      // 360° bayonet seam light unzipping, studio floor champagne spill, then 80ms micro-beat.
+      tl.to(motion, { shake: 0.022, duration: 0.12, ease: 'power1.in' }, 0)
+        .to(motion, { shake: 0, duration: 0.04, ease: 'power1.out' }, tensionEnd - 0.02)
+        .to(root.scale, { x: 1.026, y: 0.966, z: 1.026, duration: tensionEnd, ease: 'power2.inOut' }, 0)
+        .to(root.rotation, { z: '+=0.028', duration: 0.046, repeat: 6, yoyo: true, ease: 'sine.inOut' }, 0.04)
+        .to(motion, { power: 3.7, duration: cut, ease: 'power2.in' }, 0)
+        .to(motion, { seamArc: 1, duration: tensionEnd, ease: 'power2.inOut' }, 0)
+        .to(motion, { seamGlow: 0.98, duration: cut, ease: 'power2.in' }, 0)
+        .to(floorGlowMat, { opacity: 0.85, duration: cut, ease: 'power2.in' }, 0)
+        .to(motion, { camDist: distance - 0.38, duration: tensionEnd, ease: 'power2.in' }, 0)
+        .to(top.rotation, { y: `+=${sign * 0.96}`, duration: tensionEnd, ease: 'power2.in' }, 0)
+        .to(top.position, { y: 0.052, duration: tensionEnd, ease: 'power2.in' }, 0)
         .to([shadowMat, contactMat], { opacity: 0.6, duration: cut }, 0)
 
-        // Phase 2: Pop — light breaks out of the steel ring, camera breathes back.
+        // Phase 2: Pressurized Pop — elastic rebound, champagne halo shockwave, rising light motes.
         .call(snap, [], cut)
         .set(motion, { shake: 0 }, cut)
-        .to(motion, { camDist: distance, duration: 0.42, ease: 'power2.out' }, cut)
-        .to(flareMat, { opacity: 1, duration: 0.07 }, cut - 0.03)
-        .to(bloomMat, { opacity: 0.88, duration: 0.09 }, cut - 0.03)
-        .fromTo(flare.scale, { x: 2.2, y: 0.22 }, { x: 5.8, y: 1.0, duration: 0.5, ease: 'power2.out' }, cut - 0.03)
-        .to(bloom.scale, { x: 3.8, y: 3.8, duration: 0.58, ease: 'power2.out' }, cut)
+        .to(glow.uniforms.silhouette, { value: 0, duration: 0.08, ease: 'power1.out' }, cut - 0.02)
+        .to(motion, { seamGlow: 0, duration: 0.18, ease: 'power2.out' }, cut)
+        .to(floorGlowMat, { opacity: 0, duration: 0.34, ease: 'power2.out' }, cut + 0.04)
+        .to(root.scale, { x: 1.036, y: 1.036, z: 1.036, duration: 0.11, ease: 'power2.out' }, cut)
+        .to(root.scale, { x: 1, y: 1, z: 1, duration: 0.22, ease: 'power2.out' }, cut + 0.11)
+        .to(motion, { camDist: distance, duration: 0.48, ease: 'power2.out' }, cut)
+        .to(flareMat, { opacity: 1, duration: 0.07 }, cut - 0.02)
+        .to(bloomMat, { opacity: 0.92, duration: 0.09 }, cut - 0.02)
+        .fromTo(flare.scale, { x: 2.2, y: 0.22 }, { x: 6.0, y: 1.05, duration: 0.52, ease: 'power2.out' }, cut - 0.02)
+        .to(bloom.scale, { x: 4.0, y: 4.0, duration: 0.6, ease: 'power2.out' }, cut)
         .to(flareMat, { opacity: 0, duration: 0.44, ease: 'power2.out' }, cut + 0.07)
         .to(bloomMat, { opacity: 0, duration: 0.52, ease: 'power1.out' }, cut + 0.14)
+        // Delicate expanding champagne halo ring at the pop.
+        .set(halo.mesh, { visible: true }, cut)
+        .set(halo.mesh.position, { x: 0, y: seam, z: 0.25 }, cut)
+        .fromTo(halo.mat.uniforms.progress, { value: 0.05 }, { value: 1, duration: 0.58, ease: 'power2.out' }, cut)
+        .fromTo(halo.mat.uniforms.alpha, { value: 0.65 }, { value: 0, duration: 0.58, ease: 'power2.out' }, cut)
+        .set(halo.mesh, { visible: false }, cut + 0.6)
 
         // Frosted dome unscrews, lifts, and dissolves.
-        .to(top.position, { y: 2.6, x: sign * 0.24, duration: 0.74, ease: 'power3.out' }, cut)
-        .to(top.rotation, { y: sign * 3.6, x: -0.5, z: -sign * 0.3, duration: 0.78, ease: 'power2.out' }, cut)
+        .to(top.position, { y: 2.75, x: sign * 0.26, duration: 0.78, ease: 'power3.out' }, cut)
+        .to(top.rotation, { y: sign * 3.6, x: -0.5, z: -sign * 0.3, duration: 0.8, ease: 'power2.out' }, cut)
         .to(glass, { opacity: 0, duration: 0.4, ease: 'power1.in' }, cut + 0.26)
         .to(glow.uniforms.fade, { value: 0, duration: 0.4, ease: 'power1.in' }, cut + 0.26)
         .to(motion, { power: 1.2, duration: 0.48 }, cut + 0.1)
 
-        // Ceramic base drops gently and clears the stage for the card.
+        // Ceramic base sinks gently and clears cleanly behind the emerging card (depthWrite off prevents Z-clip).
         .call(
           () => {
             fading.forEach((m) => {
               m.transparent = true
+              m.depthWrite = false
             })
           },
           [],
-          cut + 0.1,
+          cut + 0.06,
         )
-        .to(fading, { opacity: 0, duration: 0.28, ease: 'power1.in' }, cut + 0.1)
-        .to(bottom.position, { y: -0.58, duration: 0.4, ease: 'power2.in' }, cut + 0.08)
-        .to([shadowMat, contactMat], { opacity: 0, duration: 0.26 }, cut + 0.1)
-        .set(root, { visible: false }, cut + 0.64)
+        .to(fading, { opacity: 0, duration: 0.26, ease: 'power1.in' }, cut + 0.06)
+        .to(bottom.position, { y: -0.68, duration: 0.36, ease: 'power2.in' }, cut + 0.06)
+        .to([shadowMat, contactMat], { opacity: 0, duration: 0.26 }, cut + 0.08)
+        .set(root, { visible: false }, cut + 0.68)
 
-        // Stage 1 confetti bursts out of the ring.
+        // Stage 1 confetti + airy rising champagne motes burst out of the ring.
         .to(motion, { age0: 2.35, duration: 2.35, ease: 'none' }, cut + 0.04)
+        .to(motion, { moteAge: 2.85, duration: 2.85, ease: 'none' }, cut + 0.02)
 
-        // Phase 3: Card rises cleanly from above the glowing tray (back face "EDU Gift" toward viewer).
-        .set(card.group, { visible: true }, cut + 0.08)
+        // Phase 3: Card rises cleanly from inside the glowing tray.
+        .set(card.group, { visible: true }, cut + 0.06)
         .fromTo(
           card.group.position,
-          { x: 0, y: seam + 0.2, z: 0.06 },
-          { x: 0, y: landY + 0.22, z: landZ * 0.62, duration: 0.52, ease: 'power3.out' },
-          cut + 0.08,
+          { x: 0, y: seam + 0.06, z: 0.04 },
+          { x: 0, y: landY + 0.18, z: landZ * 0.6, duration: 0.5, ease: 'power3.out' },
+          cut + 0.06,
         )
         .fromTo(
           card.group.scale,
-          { x: 0.12, y: 0.12, z: 0.12 },
-          { x: fit * 0.78, y: fit * 0.78, z: fit * 0.78, duration: 0.52, ease: 'back.out(1.22)' },
-          cut + 0.08,
+          { x: 0.14, y: 0.14, z: 0.14 },
+          { x: fit * 0.82, y: fit * 0.82, z: fit * 0.82, duration: 0.5, ease: 'power3.out' },
+          cut + 0.06,
         )
         .fromTo(
           card.group.rotation,
-          { x: -0.32, y: -sign * 0.18, z: sign * 0.12 },
-          { x: -elevation - 0.05, y: 0, z: 0, duration: 0.5, ease: 'power2.out' },
-          cut + 0.08,
+          { x: -0.28, y: -sign * 0.16, z: sign * 0.1 },
+          { x: -elevation - 0.04, y: 0, z: 0, duration: 0.48, ease: 'power2.out' },
+          cut + 0.06,
         )
-        .to(card.materials, { opacity: 1, duration: 0.18, ease: 'power1.out' }, cut + 0.08)
-        .to(card.shadeMat, { opacity: 0.42, duration: 0.28, ease: 'power1.out' }, cut + 0.14)
+        .to(motion, { cardOpacity: 1, duration: 0.18, ease: 'power1.out' }, cut + 0.06)
+        .to(card.shadeMat, { opacity: 0.85, duration: 0.34, ease: 'power1.out' }, cut + 0.14)
 
-        // Phase 4: Gate — flip immediately if ready, or hover weightlessly until live API resolves.
+        // Phase 4: Seamless flip immediately when ready, or weightless hover until API resolves.
         .call(
           () => {
             if (disposed) return
@@ -868,8 +1420,8 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
             } else {
               waitingForReady = true
               hoverTween = gsap.to(card.group.position, {
-                y: '+=0.045',
-                duration: 0.65,
+                y: '+=0.04',
+                duration: 0.68,
                 repeat: -1,
                 yoyo: true,
                 ease: 'sine.inOut',
@@ -877,7 +1429,7 @@ export function createCapsule(canvas: HTMLCanvasElement, { still = false, onFail
             }
           },
           [],
-          cut + 0.58,
+          cut + 0.52,
         )
     },
   }

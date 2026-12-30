@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { errorMessage } from '../lib/api'
+import { errorMessage, type CapsuleChoice, type DrawMode } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import type { UnboxingTheme } from '../lib/theme'
 
@@ -8,6 +8,10 @@ export interface Settings {
   is_open: boolean
   first_come_count: number
   unboxing_theme?: UnboxingTheme | null
+  draw_mode?: DrawMode | null
+  chance_rate?: number | null
+  guaranteed_label?: string | null
+  chance_label?: string | null
   updated_at: string
 }
 export interface WhitelistRow {
@@ -19,6 +23,7 @@ export interface GifticonRow {
   storage_path: string
   sha256: string
   label: string | null
+  pool?: CapsuleChoice | null
   content_type: string | null
   size_bytes: number | null
   created_at: string
@@ -27,6 +32,7 @@ export interface ParticipationRow {
   email: string
   seq: number
   result: 'win' | 'lose'
+  choice?: CapsuleChoice | null
   gifticon_id: string | null
   created_at: string
 }
@@ -90,6 +96,19 @@ export function buildChecklist(data: AdminData): ChecklistItem[] {
   const w = data.whitelist.length
   const g = data.gifticons.length
   const f = data.settings.first_come_count
+  const mode = data.settings.draw_mode ?? 'classic'
+  if (mode === 'choice') {
+    const guaranteed = data.gifticons.filter((x) => (x.pool ?? 'guaranteed') === 'guaranteed').length
+    const chance = data.gifticons.filter((x) => x.pool === 'chance').length
+    return [
+      { ok: w > 0, label: '초대 명단 등록', detail: `${w}명 등록됨` },
+      {
+        ok: g > 0,
+        label: '기프티콘 1장 이상 등록',
+        detail: `확정 ${guaranteed}장 · 도전 ${chance}장`,
+      },
+    ]
+  }
   return [
     { ok: w > 0, label: '초대 명단 등록', detail: `${w}명 등록됨` },
     { ok: g >= f, label: `기프티콘이 선착순 인원(${f}명) 이상`, detail: `${g}장 등록됨` },

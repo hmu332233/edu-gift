@@ -26,6 +26,10 @@ create table if not exists public.settings (
   is_open          boolean not null default false,
   first_come_count int not null default 5 check (first_come_count >= 0),
   unboxing_theme   text not null default 'capsule' check (unboxing_theme in ('capsule', 'silver', 'black')),
+  draw_mode        text not null default 'classic' check (draw_mode in ('classic', 'choice')),
+  chance_rate      int not null default 30 check (chance_rate >= 1 and chance_rate <= 100),
+  guaranteed_label text not null default '확정 캡슐',
+  chance_label     text not null default '도전 캡슐',
   updated_at       timestamptz not null default now()
 );
 
@@ -39,6 +43,7 @@ create table if not exists public.gifticons (
   storage_path text unique not null,
   sha256       text unique not null,
   label        text,
+  pool         text not null default 'guaranteed' check (pool in ('guaranteed', 'chance')),
   content_type text,
   size_bytes   int,
   created_at   timestamptz not null default now()
@@ -48,9 +53,18 @@ create table if not exists public.participations (
   email       text primary key references public.whitelist (email),
   seq         int not null,
   result      text check (result in ('win', 'lose')),
+  choice      text check (choice in ('guaranteed', 'chance')),
   gifticon_id uuid unique references public.gifticons (id),
   created_at  timestamptz default now()
 );
+
+-- 기존 테이블에 안전하게 컬럼 추가 (재실행 안전 마이그레이션)
+alter table public.settings add column if not exists draw_mode text not null default 'classic' check (draw_mode in ('classic', 'choice'));
+alter table public.settings add column if not exists chance_rate int not null default 30 check (chance_rate >= 1 and chance_rate <= 100);
+alter table public.settings add column if not exists guaranteed_label text not null default '확정 캡슐';
+alter table public.settings add column if not exists chance_label text not null default '도전 캡슐';
+alter table public.gifticons add column if not exists pool text not null default 'guaranteed' check (pool in ('guaranteed', 'chance'));
+alter table public.participations add column if not exists choice text check (choice in ('guaranteed', 'chance'));
 
 create table if not exists public.audit_log (
   id          bigint generated always as identity primary key,
@@ -190,17 +204,20 @@ create trigger b_block_when_open
   before insert or update or delete on public.gifticons
   for each row execute function public.tg_block_when_open();
 
--- 설정: updated_at 갱신, 진행 중/참여 기록이 있을 때 선착순 인원 변경 차단
+-- 설정: updated_at 갱신, 진행 중/참여 기록이 있을 때 추첨 규칙 변경 차단
 create or replace function public.tg_settings_guard()
 returns trigger
 language plpgsql security definer
 set search_path = public
 as $$
 begin
-  if new.first_come_count is distinct from old.first_come_count
-     and (old.is_open or exists (select 1 from participations)) then
+  if (
+    new.first_come_count is distinct from old.first_come_count
+    or new.draw_mode is distinct from old.draw_mode
+    or new.chance_rate is distinct from old.chance_rate
+  ) and (old.is_open or exists (select 1 from participations)) then
     raise exception 'FIRST_COME_LOCKED'
-      using hint = '이벤트가 열려 있거나 참여 기록이 있으면 선착순 인원을 바꿀 수 없습니다.';
+      using hint = '이벤트가 열려 있거나 참여 기록이 있으면 추첨 규칙을 바꿀 수 없습니다.';
   end if;
   new.updated_at := now();
   return new;
@@ -231,9 +248,9 @@ grant select on public.admins, public.settings, public.whitelist, public.giftico
   to authenticated;
 grant insert, update, delete on public.whitelist to authenticated;
 grant insert, delete on public.gifticons to authenticated;
-grant update (label) on public.gifticons to authenticated;
+grant update (label, pool) on public.gifticons to authenticated;
 -- is_open 은 admin_set_open RPC 로만 변경 가능(컬럼 권한 미부여)
-grant update (first_come_count, unboxing_theme) on public.settings to authenticated;
+grant update (first_come_count, unboxing_theme, draw_mode, chance_rate, guaranteed_label, chance_label) on public.settings to authenticated;
 
 drop policy if exists admins_admin_select on public.admins;
 create policy admins_admin_select on public.admins
@@ -315,13 +332,27 @@ begin
                else 'before'
              end,
     'unboxing_theme', coalesce(v_settings.unboxing_theme, 'capsule'),
+    'draw_mode', coalesce(v_settings.draw_mode, 'classic'),
+    'guaranteed_label', coalesce(nullif(trim(v_settings.guaranteed_label), ''), '확정 캡슐'),
+    'chance_label', coalesce(nullif(trim(v_settings.chance_label), ''), '도전 캡슐'),
+    'guaranteed_available', exists (
+      select 1 from gifticons g
+      where g.pool = 'guaranteed'
+        and not exists (select 1 from participations p where p.gifticon_id = g.id)
+    ),
+    'chance_available', exists (
+      select 1 from gifticons g
+      where g.pool = 'chance'
+        and not exists (select 1 from participations p where p.gifticon_id = g.id)
+    ),
     'participation', public._participation_json(v_email)
   );
 end;
 $$;
 
 -- 선물 상자 열기 (1인 1회, 멱등, 완전 직렬화)
-create or replace function public.claim_gift()
+drop function if exists public.claim_gift();
+create or replace function public.claim_gift(p_choice text default null)
 returns jsonb
 language plpgsql security definer
 set search_path = public
@@ -334,6 +365,7 @@ declare
   v_remain   int;
   v_result   text := 'lose';
   v_gifticon uuid;
+  v_choice   text := null;
 begin
   if v_email = '' then
     raise exception 'NOT_AUTHENTICATED';
@@ -357,27 +389,60 @@ begin
   end if;
 
   select count(*) into v_done from participations;
-  select count(*) into v_total from whitelist;
-  select count(*) into v_remain
-  from gifticons g
-  where not exists (select 1 from participations p where p.gifticon_id = g.id);
 
-  if v_done < v_settings.first_come_count and v_remain > 0 then
-    v_result := 'win';
-  elsif v_remain > 0 and random() * (v_total - v_done) < v_remain then
-    v_result := 'win';
-  end if;
+  if coalesce(v_settings.draw_mode, 'classic') = 'choice' then
+    if p_choice not in ('guaranteed', 'chance') then
+      raise exception 'INVALID_CHOICE';
+    end if;
+    v_choice := p_choice;
 
-  if v_result = 'win' then
-    select g.id into v_gifticon
+    select count(*) into v_remain
     from gifticons g
-    where not exists (select 1 from participations p where p.gifticon_id = g.id)
-    order by random()
-    limit 1;
+    where g.pool = v_choice
+      and not exists (select 1 from participations p where p.gifticon_id = g.id);
+
+    if v_remain <= 0 then
+      raise exception 'POOL_EMPTY'
+        using hint = '선택한 캡슐의 기프티콘이 모두 소진됐습니다. 남은 캡슐을 선택해 주세요.';
+    end if;
+
+    if v_choice = 'guaranteed' then
+      v_result := 'win';
+    elsif random() * 100 < coalesce(v_settings.chance_rate, 30) then
+      v_result := 'win';
+    end if;
+
+    if v_result = 'win' then
+      select g.id into v_gifticon
+      from gifticons g
+      where g.pool = v_choice
+        and not exists (select 1 from participations p where p.gifticon_id = g.id)
+      order by random()
+      limit 1;
+    end if;
+  else
+    select count(*) into v_total from whitelist;
+    select count(*) into v_remain
+    from gifticons g
+    where not exists (select 1 from participations p where p.gifticon_id = g.id);
+
+    if v_done < v_settings.first_come_count and v_remain > 0 then
+      v_result := 'win';
+    elsif v_remain > 0 and random() * (v_total - v_done) < v_remain then
+      v_result := 'win';
+    end if;
+
+    if v_result = 'win' then
+      select g.id into v_gifticon
+      from gifticons g
+      where not exists (select 1 from participations p where p.gifticon_id = g.id)
+      order by random()
+      limit 1;
+    end if;
   end if;
 
-  insert into participations (email, seq, result, gifticon_id)
-  values (v_email, v_done + 1, v_result, v_gifticon);
+  insert into participations (email, seq, result, choice, gifticon_id)
+  values (v_email, v_done + 1, v_result, v_choice, v_gifticon);
 
   return public._participation_json(v_email);
 end;
@@ -390,7 +455,7 @@ language plpgsql security definer
 set search_path = public
 as $$
 declare
-  v_first     int;
+  v_settings  settings%rowtype;
   v_gifticons int;
   v_whitelist int;
 begin
@@ -403,7 +468,7 @@ begin
 
   perform pg_advisory_xact_lock(7772026);
 
-  select first_come_count into v_first from settings where id = 1;
+  select * into v_settings from settings where id = 1;
   select count(*) into v_gifticons from gifticons;
   select count(*) into v_whitelist from whitelist;
 
@@ -411,11 +476,17 @@ begin
     if v_whitelist <= 0 then
       raise exception 'OPEN_CHECK_FAILED' using hint = '초대 명단이 비어 있습니다.';
     end if;
-    if v_gifticons < v_first then
-      raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 선착순 인원보다 적습니다.';
-    end if;
-    if v_gifticons > v_whitelist then
-      raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 초대 인원보다 많습니다.';
+    if coalesce(v_settings.draw_mode, 'classic') = 'choice' then
+      if v_gifticons <= 0 then
+        raise exception 'OPEN_CHECK_FAILED' using hint = '등록된 기프티콘이 없습니다.';
+      end if;
+    else
+      if v_gifticons < v_settings.first_come_count then
+        raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 선착순 인원보다 적습니다.';
+      end if;
+      if v_gifticons > v_whitelist then
+        raise exception 'OPEN_CHECK_FAILED' using hint = '기프티콘 수가 초대 인원보다 많습니다.';
+      end if;
     end if;
   end if;
 
@@ -425,7 +496,13 @@ begin
   values (
     public.current_email(),
     case when p_is_open then 'event_open' else 'event_close' end,
-    jsonb_build_object('gifticons', v_gifticons, 'whitelist', v_whitelist, 'first_come_count', v_first)
+    jsonb_build_object(
+      'gifticons', v_gifticons,
+      'whitelist', v_whitelist,
+      'draw_mode', v_settings.draw_mode,
+      'first_come_count', v_settings.first_come_count,
+      'chance_rate', v_settings.chance_rate
+    )
   );
 
   return jsonb_build_object('is_open', p_is_open);
@@ -475,7 +552,7 @@ revoke all on function public.tg_normalize_email()          from public, anon, a
 revoke all on function public.tg_block_when_open()          from public, anon, authenticated;
 revoke all on function public.tg_settings_guard()           from public, anon, authenticated;
 revoke all on function public.get_my_status()               from public, anon;
-revoke all on function public.claim_gift()                  from public, anon;
+revoke all on function public.claim_gift(text)              from public, anon;
 revoke all on function public.admin_set_open(boolean)       from public, anon;
 revoke all on function public.admin_reset_event(text)       from public, anon;
 
@@ -485,7 +562,7 @@ grant execute on function public.can_read_gifticon(text)    to authenticated;
 grant execute on function public.is_gifticon_assigned(text) to authenticated;
 grant execute on function public.event_is_open()            to authenticated;
 grant execute on function public.get_my_status()            to authenticated;
-grant execute on function public.claim_gift()               to authenticated;
+grant execute on function public.claim_gift(text)           to authenticated;
 grant execute on function public.admin_set_open(boolean)    to authenticated;
 grant execute on function public.admin_reset_event(text)    to authenticated;
 

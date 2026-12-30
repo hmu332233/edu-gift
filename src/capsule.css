@@ -14,6 +14,25 @@
   text-align: center;
   -webkit-font-smoothing: antialiased;
 }
+/* Subtle studio ambient light breath during capsule opening (opacity-only, zero layout impact) */
+.cps::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 72% 52% at 50% 48%,
+    rgba(255, 246, 224, 0.32) 0%,
+    rgba(245, 246, 247, 0) 56%,
+    rgba(23, 24, 26, 0.032) 100%
+  );
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cps[data-state='opening']::before {
+  opacity: 1;
+}
 .cps :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
@@ -57,6 +76,38 @@
 }
 .cps:is([data-state='win'], [data-state='empty']) header p {
   opacity: 0;
+}
+.cps.cps-result header p.cps-result-sub {
+  top: calc(max(40px, 7.5%) + 32px);
+  opacity: 1;
+  color: #5c6066;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.cps.cps-result-in header p.cps-result-sub,
+.cps.cps-result-in .cps-result-hint {
+  animation: cps-meta-fade 0.42s cubic-bezier(0.2, 0.85, 0.25, 1) 0.08s both;
+}
+.cps-result-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + var(--card) * 0.66 + 16px);
+  translate: -50% 0;
+  width: min(86vw, 340px);
+  color: #7a7d82;
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: balance;
+  pointer-events: none;
+}
+@keyframes cps-meta-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* ---------- stage ---------- */
@@ -122,6 +173,78 @@
 .cps-open:active {
   scale: 0.96;
 }
+.cps-open:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.cps-has-choice .cps-open {
+  top: 84%;
+  width: min(82vw, 240px);
+}
+.cps-choice {
+  position: absolute;
+  left: 50%;
+  top: 73.5%;
+  translate: -50% -50%;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 0 0 1px rgba(23, 24, 26, 0.08),
+    0 10px 24px -12px rgba(23, 24, 26, 0.16);
+  backdrop-filter: blur(10px);
+  z-index: 4;
+  transition:
+    opacity 0.28s,
+    scale 0.22s ease-out;
+}
+.cps-choice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: #5c6066;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    opacity 0.2s;
+}
+.cps-choice button[aria-checked='true'] {
+  background: #161719;
+  color: #ffffff;
+}
+.cps-choice button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.cps-choice small {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.cps-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cps-dot-pearl {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #ece9e1 62%, #d4d1c8);
+  box-shadow: inset 0 0 0 1px rgba(23, 24, 26, 0.16);
+}
+.cps-dot-obsidian {
+  background: radial-gradient(circle at 45% 58%, #ffd88a, #3b3d44 58%, #16171a);
+  box-shadow: inset 0 0 0 1px rgba(255, 232, 180, 0.35);
+}
+.cps[data-state='opening'] .cps-choice,
 .cps[data-state='opening'] .cps-open {
   opacity: 0;
   scale: 0.94;
@@ -170,6 +293,16 @@
     radial-gradient(circle at 50% 50%, #0000 60%, #ffffff8c 71%),
     radial-gradient(circle at 32% 24%, #e9e9e6, #dcdcd9 50%, #c8c7c3 86%);
 }
+.cps[data-variant='chance'] .cps-base {
+  background: radial-gradient(circle at 30% 26%, #3c3f46, #282a30 48%, #1a1c20 84%, #121316);
+}
+.cps[data-variant='chance'] .cps-dome {
+  background:
+    radial-gradient(ellipse 26% 6% at 56% 49%, #ffe2a8, #ffe2a800),
+    radial-gradient(ellipse 56% 30% at 55% 50%, #ffca6ecc, #ffca6e00),
+    radial-gradient(circle at 50% 50%, #0000 60%, #ffffff38 71%),
+    radial-gradient(circle at 32% 24%, #454850, #2b2d34 52%, #1b1d22 88%);
+}
 .cps-model > .cps-ring {
   inset: 48.6% -0.7% 45.6%;
   border-radius: 4px 4px 50% 50% / 4px 4px 90% 90%;
@@ -214,112 +347,155 @@
   }
 }
 
+/* Hidden probe so WebGL reads the exact browser-computed card width */
+.cps-measure {
+  position: absolute;
+  width: var(--card);
+  aspect-ratio: 1 / 1.32;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* ---------- result ---------- */
 .cps-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 35%;
+  --glare: 0;
+  --sx: 0px;
+  --sy: 24px;
   position: relative;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   width: var(--card);
-  padding: 14px;
-  border-radius: 24px;
-  background: #fff;
+  aspect-ratio: 1 / 1.32;
+  padding: calc(var(--card) * 0.0424);
+  border-radius: calc(var(--card) * 0.0727);
+  background: #ffffff;
   box-shadow:
-    0 0 0 1px #17181a0a,
-    0 2px 6px #17181a0a,
-    0 24px 48px -12px #17181a24;
-  transform-origin: center center;
-  will-change: transform, opacity;
-  animation: cps-land 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+    0 0 0 1px rgba(23, 24, 26, 0.065),
+    0 2px 6px rgba(23, 24, 26, 0.04),
+    var(--sx) var(--sy) 48px -14px rgba(23, 24, 26, 0.16);
+  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  will-change: transform;
 }
-.cps-card::after {
+/* One-shot residual champagne sheen tail flowing out in --flip-dir after 0px handoff */
+.cps-card::before {
   content: '';
   position: absolute;
   inset: -45%;
   pointer-events: none;
+  z-index: 2;
   background: linear-gradient(
-    118deg,
-    transparent 34%,
-    rgba(255, 248, 232, 0.58) 47%,
-    rgba(255, 255, 255, 0.85) 50%,
-    rgba(255, 246, 224, 0.42) 53%,
-    transparent 66%
+    calc(115deg * var(--flip-dir, 1)),
+    transparent 38%,
+    rgba(255, 248, 232, 0.42) 48%,
+    rgba(255, 255, 255, 0.68) 50%,
+    rgba(255, 246, 224, 0.28) 52%,
+    transparent 62%
   );
-  transform: translate3d(-75%, 0, 0);
-  animation: cps-sheen 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
+  opacity: 0;
+  animation: cps-landing-sheen 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
 }
-.cps-card > :not(dialog) {
-  animation: cps-content-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
-}
-@keyframes cps-land {
+@keyframes cps-landing-sheen {
   0% {
     opacity: 0;
-    transform: perspective(1200px) rotateY(calc(var(--flip-dir, 1) * -22deg)) scale(0.97);
+    transform: translate3d(calc(var(--flip-dir, 1) * -45%), 0, 0);
   }
   20% {
     opacity: 1;
   }
-  58% {
-    transform: perspective(1200px) rotateY(calc(var(--flip-dir, 1) * 1.4deg)) scale(1.012);
-  }
-  100% {
-    opacity: 1;
-    transform: perspective(1200px) rotateY(0deg) scale(1);
-  }
-}
-@keyframes cps-sheen {
-  0% {
-    opacity: 0;
-    transform: translate3d(-65%, 0, 0);
-  }
-  22% {
-    opacity: 1;
-  }
   100% {
     opacity: 0;
-    transform: translate3d(85%, 0, 0);
+    transform: translate3d(calc(var(--flip-dir, 1) * 78%), 0, 0);
   }
 }
-@keyframes cps-content-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Liquid champagne-silver studio sheen that glides across the card when tilted */
+.cps-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  opacity: calc(var(--glare) * 0.62);
+  background:
+    radial-gradient(
+      280px circle at var(--mx) var(--my),
+      rgba(255, 248, 232, 0.46),
+      rgba(255, 255, 255, 0.16) 40%,
+      transparent 72%
+    ),
+    linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      transparent 38%,
+      rgba(255, 244, 220, 0.16) 62%,
+      transparent 100%
+    );
 }
-.cps-card img {
+.cps-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(var(--card) * 0.0242);
+  border-radius: calc(var(--card) * 0.0455);
+  background: #fafaf8;
+  box-shadow: inset 0 0 0 1px rgba(23, 24, 26, 0.045);
+}
+.cps-stage img {
   display: block;
-  width: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
   height: auto;
-  border-radius: 12px;
-  background: #fff;
+  border-radius: calc(var(--card) * 0.024);
+  background: transparent;
 }
 .cps-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  flex-shrink: 0;
+  gap: calc(var(--card) * 0.0242);
+  margin-top: calc(var(--card) * 0.0364);
 }
 .cps-actions > *,
 .cps dialog button {
   flex: 1;
   display: grid;
   place-items: center;
-  height: 48px;
-  border-radius: 24px;
-  background: #f0f1f2;
-  font-size: 15px;
+  height: calc(var(--card) * 0.1455);
+  border-radius: 999px;
+  background: #f0f1f3;
+  color: var(--ink);
+  font-size: calc(var(--card) * 0.0455);
   font-weight: 600;
   letter-spacing: -0.02em;
-  transition: scale 0.16s ease-out;
+  transition:
+    scale 0.16s ease-out,
+    background 0.18s;
+}
+.cps-actions > :hover {
+  background: #e5e7ea;
 }
 .cps-actions > :active {
   scale: 0.97;
 }
 .cps-actions a,
+.cps-actions .cps-btn-primary,
 .cps dialog button {
   background: #161719;
   color: #fff;
+}
+.cps-actions a:hover,
+.cps-actions .cps-btn-primary:hover,
+.cps dialog button:hover {
+  background: #26282b;
 }
 .cps dialog {
   margin: auto;
@@ -329,35 +505,35 @@
   background: #fff;
 }
 .cps dialog img {
+  display: block;
+  width: 100%;
+  height: auto;
   max-height: 72dvh;
   object-fit: contain;
+  border-radius: 14px;
 }
 .cps dialog button {
   width: 100%;
+  height: 48px;
+  font-size: 15px;
   margin-top: 12px;
 }
 .cps dialog::backdrop {
   background: #17181a99;
 }
-.cps-empty {
-  display: flex;
+.cps-fortune-stage {
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 18px;
-  aspect-ratio: 0.8;
-  padding: 28px 24px;
+  padding: calc(var(--card) * 0.085);
+  background: radial-gradient(
+    circle at 50% 46%,
+    rgba(255, 241, 210, 0.42) 0%,
+    rgba(250, 249, 245, 0.9) 55%,
+    #fafaf8 100%
+  );
   text-align: center;
 }
-.cps-empty span {
-  color: #a3a6ab;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.32em;
-  text-indent: 0.32em;
-}
-.cps-empty p {
-  font-size: 17px;
+.cps-fortune-stage p {
+  font-size: calc(var(--card) * 0.053);
   font-weight: 600;
   line-height: 1.65;
   letter-spacing: -0.03em;
@@ -486,19 +662,11 @@
 }
 @media (max-height: 620px) {
   .cps {
-    --card: min(78vw, 50dvh);
+    --card: min(78vw, 48dvh, 300px);
   }
   .cps:is([data-state='win'], [data-state='empty']) h1 {
     top: 28px;
     font-size: 18px;
-  }
-  .cps-card {
-    padding: 10px;
-    border-radius: 20px;
-  }
-  .cps-actions > * {
-    height: 42px;
-    font-size: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

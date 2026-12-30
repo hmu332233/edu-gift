@@ -3,6 +3,9 @@ import type { Session } from '@supabase/supabase-js'
 import { BUCKET, supabase } from './supabase'
 import type { UnboxingTheme } from './theme'
 
+export type DrawMode = 'classic' | 'choice'
+export type CapsuleChoice = 'guaranteed' | 'chance'
+
 export interface Participation {
   result: 'win' | 'lose'
   gifticon_path: string | null
@@ -17,6 +20,11 @@ export interface MyStatus {
   is_open: boolean
   phase: 'open' | 'before' | 'closed'
   unboxing_theme?: UnboxingTheme | null
+  draw_mode?: DrawMode | null
+  guaranteed_label?: string | null
+  chance_label?: string | null
+  guaranteed_available?: boolean | null
+  chance_available?: boolean | null
   participation: Participation | null
 }
 
@@ -27,9 +35,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   EVENT_CLOSED: '지금은 선물을 열 수 없어요. 이벤트가 열려 있는지 확인해 주세요.',
   NOT_ADMIN: '관리자만 할 수 있는 작업이에요.',
   EVENT_OPEN_LOCKED: '이벤트가 열려 있는 동안에는 변경할 수 없어요. 먼저 마감해 주세요.',
-  FIRST_COME_LOCKED: '이벤트가 열려 있거나 참여 기록이 있으면 선착순 인원을 바꿀 수 없어요.',
+  FIRST_COME_LOCKED: '이벤트가 열려 있거나 참여 기록이 있으면 추첨 규칙을 바꿀 수 없어요.',
   OPEN_CHECK_FAILED: '오픈 조건을 충족하지 못했어요.',
   CONFIRM_MISMATCH: '확인 문구가 일치하지 않아요.',
+  POOL_EMPTY: '선택한 캡슐의 기프티콘이 모두 소진됐어요. 남은 캡슐을 선택해 주세요.',
+  INVALID_CHOICE: '열어볼 캡슐을 먼저 선택해 주세요.',
 }
 
 const AUTH_MESSAGES: Record<string, string> = {
@@ -60,8 +70,8 @@ export async function getMyStatus(): Promise<MyStatus> {
   return data as MyStatus
 }
 
-export async function claimGift(): Promise<Participation> {
-  const { data, error } = await supabase.rpc('claim_gift')
+export async function claimGift(choice?: CapsuleChoice): Promise<Participation> {
+  const { data, error } = await supabase.rpc('claim_gift', choice ? { p_choice: choice } : {})
   if (error) throw error
   return data as Participation
 }

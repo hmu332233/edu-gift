@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { errorMessage } from '../lib/api'
 import { extensionFor } from '../lib/files'
+import InteractiveCard from './InteractiveCard'
 
 interface Props {
   label: string | null
   /** 원본 이미지를 그대로 내려받는다(리사이즈·오버레이 없음) */
   loadImage: () => Promise<Blob>
+  /** 캡슐 개봉 중 미리 받아둔 이미지가 있으면 즉시 표시해 로딩 깜빡임을 없앤다 */
+  initialBlob?: Blob | null
 }
 
-export default function Gifticon({ label, loadImage }: Props) {
-  const [blob, setBlob] = useState<Blob | null>(null)
+export default function Gifticon({ label, loadImage, initialBlob }: Props) {
+  const [blob, setBlob] = useState<Blob | null>(initialBlob ?? null)
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState(false)
@@ -22,6 +25,15 @@ export default function Gifticon({ label, loadImage }: Props) {
     let alive = true
     let objectUrl: string | null = null
     setError(null)
+    if (initialBlob && attempt === 0) {
+      objectUrl = URL.createObjectURL(initialBlob)
+      setBlob(initialBlob)
+      setUrl(objectUrl)
+      return () => {
+        alive = false
+        if (objectUrl) URL.revokeObjectURL(objectUrl)
+      }
+    }
     loadImage()
       .then((b) => {
         if (!alive) return
@@ -36,7 +48,7 @@ export default function Gifticon({ label, loadImage }: Props) {
     }
     // loadImage 는 호출부에서 안정적으로 유지된다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt])
+  }, [attempt, initialBlob])
 
   useEffect(() => {
     if (!zoom) return
@@ -94,46 +106,52 @@ export default function Gifticon({ label, loadImage }: Props) {
   }, [blob, url, shareFile])
 
   return (
-    <section aria-label="기프티콘">
-      <p className="break-words text-[18px] font-bold tracking-[-0.03em]">{label?.trim() || '마음을 담은 작은 선물'}</p>
-
-      <div className="mt-3 overflow-hidden rounded-xl bg-white">
-        {url ? (
-          <button type="button" onClick={openZoom} className="block w-full" aria-label="기프티콘 크게 보기">
-            <img src={url} alt="기프티콘 이미지" className="mx-auto block h-auto max-w-full" />
-          </button>
-        ) : error ? (
-          <div className="px-3 py-8 text-center">
-            <p className="text-sm leading-relaxed text-muted">
-              선물 이미지를 불러오지 못했어요.
-              <br />
-              {error}
-            </p>
+    <>
+      <InteractiveCard aria-label={label?.trim() || '기프티콘'}>
+        <div className="cps-stage">
+          {url ? (
             <button
               type="button"
-              onClick={() => setAttempt((n) => n + 1)}
-              className="mt-4 h-11 rounded-full border border-ink/15 px-5 text-sm font-semibold"
+              onClick={openZoom}
+              className="flex h-full w-full items-center justify-center"
+              aria-label="기프티콘 크게 보기"
             >
-              다시 불러오기
+              <img src={url} alt={label?.trim() || '기프티콘 이미지'} />
             </button>
-          </div>
-        ) : (
-          <div className="flex h-56 items-center justify-center" role="status" aria-label="선물 이미지를 불러오는 중">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-ink/15 border-t-ink" />
-          </div>
-        )}
-      </div>
+          ) : error ? (
+            <div className="px-3 py-8 text-center">
+              <p className="text-sm leading-relaxed text-muted">
+                선물 이미지를 불러오지 못했어요.
+                <br />
+                {error}
+              </p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-4 h-11 rounded-full border border-ink/15 px-5 text-sm font-semibold"
+              >
+                다시 불러오기
+              </button>
+            </div>
+          ) : (
+            <div className="flex h-full items-center justify-center" role="status" aria-label="선물 이미지를 불러오는 중">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-ink/15 border-t-ink" />
+            </div>
+          )}
+        </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 [&_button]:px-1 [&_button]:text-sm">
-        <button type="button" className="btn-primary" disabled={!url} onClick={openZoom}>
-          크게 보기
-        </button>
-        <button type="button" className="btn-secondary" disabled={!url} onClick={save}>
-          {shareFile ? '이미지 저장 / 공유' : '이미지 저장하기'}
-        </button>
-      </div>
-      <p className="mt-3 text-center text-[12.5px] leading-relaxed text-muted" aria-live="polite">
-        {saved ? '저장을 요청했어요. ' : ''}iPhone에서는 이미지를 길게 눌러 ‘사진 앱에 저장’을 선택할 수도 있어요.
+        <div className="cps-actions">
+          <button type="button" disabled={!url} onClick={openZoom}>
+            크게 보기
+          </button>
+          <button type="button" className="cps-btn-primary" disabled={!url} onClick={save}>
+            {shareFile ? '저장 / 공유' : '이미지 저장'}
+          </button>
+        </div>
+      </InteractiveCard>
+      <p className="cps-result-hint" aria-live="polite">
+        {saved ? '저장을 요청했어요. ' : ''}
+        {label?.trim() ? `${label.trim()} · ` : ''}iPhone은 이미지를 길게 눌러 저장할 수 있어요.
       </p>
 
       {zoom && url
@@ -182,6 +200,6 @@ export default function Gifticon({ label, loadImage }: Props) {
             document.body,
           )
         : null}
-    </section>
+    </>
   )
 }

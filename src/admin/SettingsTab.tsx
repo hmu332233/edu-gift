@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { errorMessage } from '../lib/api'
+import { errorMessage, type DrawMode } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { normalizeUnboxingTheme, UNBOXING_THEMES, type UnboxingTheme } from '../lib/theme'
 import type { TabProps } from './data'
@@ -7,7 +7,16 @@ import type { TabProps } from './data'
 export default function SettingsTab({ data, reload }: TabProps) {
   const { settings } = data
   const savedTheme = normalizeUnboxingTheme(settings.unboxing_theme)
+  const savedMode: DrawMode = settings.draw_mode === 'choice' ? 'choice' : 'classic'
+  const savedRate = settings.chance_rate ?? 30
+  const savedGuaranteedLabel = settings.guaranteed_label?.trim() || '확정 캡슐'
+  const savedChanceLabel = settings.chance_label?.trim() || '도전 캡슐'
+
+  const [drawMode, setDrawMode] = useState<DrawMode>(savedMode)
   const [firstCome, setFirstCome] = useState(String(settings.first_come_count))
+  const [chanceRate, setChanceRate] = useState(String(savedRate))
+  const [guaranteedLabel, setGuaranteedLabel] = useState(savedGuaranteedLabel)
+  const [chanceLabel, setChanceLabel] = useState(savedChanceLabel)
   const [theme, setTheme] = useState<UnboxingTheme>(savedTheme)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -15,18 +24,39 @@ export default function SettingsTab({ data, reload }: TabProps) {
   const [confirm, setConfirm] = useState('')
   const [resetMsg, setResetMsg] = useState<string | null>(null)
 
-  const firstComeLocked = settings.is_open || data.participations.length > 0
+  const ruleLocked = settings.is_open || data.participations.length > 0
   const firstComeNum = Number(firstCome)
   const firstComeValid = Number.isInteger(firstComeNum) && firstComeNum >= 0
-  const dirty = firstComeNum !== settings.first_come_count || theme !== savedTheme
+  const rateNum = Number(chanceRate)
+  const rateValid = Number.isInteger(rateNum) && rateNum >= 1 && rateNum <= 100
+  const dirty =
+    drawMode !== savedMode ||
+    firstComeNum !== settings.first_come_count ||
+    rateNum !== savedRate ||
+    guaranteedLabel.trim() !== savedGuaranteedLabel ||
+    chanceLabel.trim() !== savedChanceLabel ||
+    theme !== savedTheme
 
   const save = async () => {
-    if (!firstComeValid) return setError('선착순 인원은 0 이상의 정수로 입력해 주세요.')
+    if (drawMode === 'classic' && !firstComeValid) {
+      return setError('선착순 인원은 0 이상의 정수로 입력해 주세요.')
+    }
+    if (drawMode === 'choice' && !rateValid) {
+      return setError('도전 캡슐 확률은 1~100 사이의 정수로 입력해 주세요.')
+    }
     setBusy(true)
     setError(null)
     setNotice(null)
-    const patch: Record<string, unknown> = { unboxing_theme: theme }
-    if (!firstComeLocked) patch.first_come_count = firstComeNum
+    const patch: Record<string, unknown> = {
+      unboxing_theme: theme,
+      guaranteed_label: guaranteedLabel.trim() || '확정 캡슐',
+      chance_label: chanceLabel.trim() || '도전 캡슐',
+    }
+    if (!ruleLocked) {
+      patch.draw_mode = drawMode
+      patch.first_come_count = firstComeValid ? firstComeNum : settings.first_come_count
+      patch.chance_rate = rateValid ? rateNum : savedRate
+    }
     const { error: updateError } = await supabase.from('settings').update(patch).eq('id', 1)
     if (updateError) setError(errorMessage(updateError))
     else setNotice('저장했어요.')
@@ -49,24 +79,115 @@ export default function SettingsTab({ data, reload }: TabProps) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <section className="admin-card space-y-4">
+      <section className="admin-card space-y-5">
         <h2 className="text-lg font-bold tracking-[-0.025em] text-[#17181a]">이벤트 설정</h2>
+
         <div>
-          <label htmlFor="first-come" className="block text-sm font-semibold text-[#17181a]">선착순 확정 인원</label>
-          <input
-            id="first-come"
-            type="number"
-            min={0}
-            inputMode="numeric"
-            className="admin-input mt-1 w-32"
-            value={firstCome}
-            disabled={firstComeLocked}
-            onChange={(e) => setFirstCome(e.target.value)}
-          />
-          <p className="mt-1 text-xs text-[#5c6066]">
-            {firstComeLocked ? '이벤트가 열려 있거나 참여 기록이 있으면 바꿀 수 없어요.' : '먼저 연 순서대로 이 인원까지는 반드시 선물을 받아요.'}
-          </p>
+          <span className="block text-sm font-semibold text-[#17181a]">추첨 방식</span>
+          <div className="mt-2 grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="추첨 방식">
+            {(
+              [
+                ['classic', '선착순 + 전체 추첨 (기본)', '선착순 인원은 100% 당첨, 이후는 남은 수량 비율로 추첨'],
+                ['choice', '캡슐 선택 모드 (확정 / 도전)', '시작할 때 100% 확정 캡슐과 확률 도전 캡슐 중 선택'],
+              ] as const
+            ).map(([mode, title, desc]) => {
+              const selected = drawMode === mode
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={ruleLocked}
+                  onClick={() => setDrawMode(mode)}
+                  className={`rounded-2xl border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    selected
+                      ? 'border-[#17181a] bg-[#f5f6f7] ring-2 ring-[#17181a]/15'
+                      : 'border-[#17181a]/[0.12] bg-white hover:border-[#17181a]/35'
+                  }`}
+                >
+                  <p className="text-[13.5px] font-bold text-[#17181a]">{title}</p>
+                  <p className="mt-1 text-[12px] leading-snug text-[#5c6066]">{desc}</p>
+                </button>
+              )
+            })}
+          </div>
+          {ruleLocked ? (
+            <p className="mt-1.5 text-xs text-[#5c6066]">이벤트가 열려 있거나 참여 기록이 있으면 추첨 방식을 바꿀 수 없어요.</p>
+          ) : null}
         </div>
+
+        {drawMode === 'classic' ? (
+          <div>
+            <label htmlFor="first-come" className="block text-sm font-semibold text-[#17181a]">선착순 확정 인원</label>
+            <input
+              id="first-come"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              className="admin-input mt-1 w-32"
+              value={firstCome}
+              disabled={ruleLocked}
+              onChange={(e) => setFirstCome(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-[#5c6066]">
+              {ruleLocked ? '이벤트가 열려 있거나 참여 기록이 있으면 바꿀 수 없어요.' : '먼저 연 순서대로 이 인원까지는 반드시 선물을 받아요.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4 rounded-2xl border border-[#17181a]/[0.08] bg-[#f8f9fa] p-4">
+            <div>
+              <label htmlFor="chance-rate" className="block text-sm font-semibold text-[#17181a]">
+                도전 캡슐 당첨 확률 (%)
+              </label>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  id="chance-rate"
+                  type="number"
+                  min={1}
+                  max={100}
+                  inputMode="numeric"
+                  className="admin-input w-28"
+                  value={chanceRate}
+                  disabled={ruleLocked}
+                  onChange={(e) => setChanceRate(e.target.value)}
+                />
+                <span className="text-sm font-semibold text-[#5c6066]">%</span>
+              </div>
+              <p className="mt-1 text-xs text-[#5c6066]">
+                받는 사람 화면에는 확률 숫자가 숨겨지고, 한쪽 풀이 소진되면 남은 캡슐만 열 수 있어요.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="guaranteed-label" className="block text-xs font-semibold text-[#17181a]">
+                  확정 캡슐 이름 (100%)
+                </label>
+                <input
+                  id="guaranteed-label"
+                  type="text"
+                  maxLength={20}
+                  className="admin-input mt-1"
+                  value={guaranteedLabel}
+                  onChange={(e) => setGuaranteedLabel(e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="chance-label" className="block text-xs font-semibold text-[#17181a]">
+                  도전 캡슐 이름 (확률)
+                </label>
+                <input
+                  id="chance-label"
+                  type="text"
+                  maxLength={20}
+                  className="admin-input mt-1"
+                  value={chanceLabel}
+                  onChange={(e) => setChanceLabel(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
         <div>
           <span className="text-sm font-semibold text-[#17181a]">언박싱 테마</span>
           <p className="mt-1 text-xs text-[#5c6066]">

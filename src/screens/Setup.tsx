@@ -6,6 +6,7 @@ import { LoginScreen, NoticeScreen, ResultScreen } from './Screens'
 
 const DEMOS: [string, string][] = [
   ['capsule', '4️⃣ 기본 · 프로스트 글래스 캡슐'],
+  ['choice', '✨ 캡슐 선택 모드 (확정 / 도전)'],
   ['zip', '1️⃣ 시안 1 · 매트 실버 은박팩'],
   ['black', '2️⃣ 시안 2 · 매트 블랙 티타늄 팩'],
   ['login', '로그인'],
@@ -106,6 +107,17 @@ export function Demo({ kind }: { kind: string }) {
   switch (kind) {
     case 'capsule':
       return <CapsuleDemo />
+    case 'choice':
+      return (
+        <CapsuleDemo
+          choiceConfig={{
+            guaranteedLabel: '확정 캡슐',
+            chanceLabel: '도전 캡슐',
+            guaranteedAvailable: true,
+            chanceAvailable: true,
+          }}
+        />
+      )
     case 'zip':
       return <ZipPackDemo variant="silver" />
     case 'black':

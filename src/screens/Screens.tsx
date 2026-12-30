@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CapsuleModel, ClosedCapsule } from '../components/Capsule'
-import CapsuleDemo from '../components/CapsuleDemo'
+import CapsuleDemo, { type CapsuleChoiceConfig } from '../components/CapsuleDemo'
 import Gifticon from '../components/Gifticon'
-import ResultCard, { ResultConfetti, Shell } from '../components/Letter'
+import InteractiveCard from '../components/InteractiveCard'
+import { ResultConfetti, Shell } from '../components/Letter'
 import ZipPackDemo from '../components/ZipPackDemo'
-import { errorMessage, type Participation } from '../lib/api'
+import { errorMessage, type CapsuleChoice, type Participation } from '../lib/api'
 import { pickFortune } from '../lib/fortune'
 import { DEFAULT_UNBOXING_THEME, type UnboxingTheme } from '../lib/theme'
 
@@ -144,20 +145,44 @@ export function LoginScreen({
 export function UnboxingScreen({
   theme = DEFAULT_UNBOXING_THEME,
   name,
+  choiceConfig,
   onClaim,
+  loadImage,
   onDone,
+  onRefreshStatus,
   footer,
 }: {
   theme?: UnboxingTheme
   name: string
-  onClaim: () => Promise<Participation>
-  onDone: (p: Participation) => void
+  choiceConfig?: CapsuleChoiceConfig | null
+  onClaim: (choice?: CapsuleChoice) => Promise<Participation>
+  loadImage?: (path: string) => Promise<Blob>
+  onDone: (p: Participation, preloadedImage?: Blob | null) => void
+  onRefreshStatus?: () => void
   footer?: ReactNode
 }) {
-  if (theme === 'silver' || theme === 'black') {
-    return <ZipPackDemo variant={theme} name={name} onClaim={onClaim} onDone={onDone} footer={footer} />
+  if (!choiceConfig && (theme === 'silver' || theme === 'black')) {
+    return (
+      <ZipPackDemo
+        variant={theme}
+        name={name}
+        onClaim={() => onClaim()}
+        onDone={(p) => onDone(p)}
+        footer={footer}
+      />
+    )
   }
-  return <CapsuleDemo name={name} onClaim={onClaim} onDone={onDone} footer={footer} />
+  return (
+    <CapsuleDemo
+      name={name}
+      choiceConfig={choiceConfig}
+      onClaim={onClaim}
+      loadImage={loadImage}
+      onDone={onDone}
+      onRefreshStatus={onRefreshStatus}
+      footer={footer}
+    />
+  )
 }
 
 /* ⑤ 당첨 / ⑥ 미당첨 */
@@ -165,12 +190,14 @@ export function ResultScreen({
   name,
   participation,
   loadImage,
+  initialImage,
   settle,
   footer,
 }: {
   name: string
   participation: Participation
   loadImage: (path: string) => Promise<Blob>
+  initialImage?: Blob | null
   settle?: boolean
   footer?: ReactNode
 }) {
@@ -179,13 +206,27 @@ export function ResultScreen({
   const load = useCallback(() => loadImage(path ?? ''), [loadImage, path])
 
   return (
-    <Shell className="justify-center">
+    <div className={`cps cps-result ${settle ? 'cps-result-in' : ''}`} data-state={path ? 'win' : 'empty'}>
       {settle && path ? <ResultConfetti /> : null}
-      <ResultCard name={name} fortune={fortune} settle={settle}>
-        {path ? <Gifticon label={participation.gifticon_label} loadImage={load} /> : null}
-      </ResultCard>
-      {footer}
-    </Shell>
+      <header>
+        <h1>EDU Gift</h1>
+        <p className="cps-result-sub">
+          {name} 님, {path ? '선물에 당첨됐어요!' : '기프티콘 대신 연말 예언이 들었어요'}
+        </p>
+      </header>
+      <main aria-live="polite">
+        {path ? (
+          <Gifticon label={participation.gifticon_label} loadImage={load} initialBlob={initialImage} />
+        ) : (
+          <InteractiveCard>
+            <div className="cps-stage cps-fortune-stage">
+              <p>{fortune}</p>
+            </div>
+          </InteractiveCard>
+        )}
+      </main>
+      {footer ? <div className="cps-footer">{footer}</div> : null}
+    </div>
   )
 }
 
