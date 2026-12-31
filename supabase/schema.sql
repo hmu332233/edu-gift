@@ -1,5 +1,5 @@
 -- =============================================================================
--- gift-for-team : Supabase 스키마 (단일 마이그레이션, 재실행 안전)
+-- edu-gift : Supabase 초기 스키마 (재실행 안전)
 -- Supabase Dashboard > SQL Editor 에 전체를 붙여넣고 실행하세요.
 --
 -- [초기 관리자 등록] 이 파일 실행 후, 아래 문장을 본인 이메일로 바꿔 실행합니다.
@@ -59,29 +59,13 @@ create table if not exists public.participations (
   created_at  timestamptz default now()
 );
 
--- 1인 다장(예: 도전 캡슐 2장) 배정을 위한 조인 테이블 (gifticon_id unique로 중복 배정 물리적 차단)
+-- 1인 다장(예: 도전 캡슐 2장) 배정을 위한 조인 테이블 (gifticon_id unique 로 중복 배정 차단)
 create table if not exists public.participation_gifticons (
   email       text not null references public.participations (email) on delete cascade,
   gifticon_id uuid unique not null references public.gifticons (id),
   sort_order  int not null default 0,
   primary key (email, gifticon_id)
 );
-
--- 기존 테이블에 안전하게 컬럼 추가 (재실행 안전 마이그레이션)
-alter table public.settings add column if not exists draw_mode text not null default 'classic' check (draw_mode in ('classic', 'choice'));
-alter table public.settings add column if not exists chance_rate int not null default 40 check (chance_rate >= 1 and chance_rate <= 100);
-alter table public.settings add column if not exists chance_reward_count int not null default 2 check (chance_reward_count >= 1 and chance_reward_count <= 5);
-alter table public.settings add column if not exists guaranteed_label text not null default '확정 캡슐';
-alter table public.settings add column if not exists chance_label text not null default '도전 캡슐';
-alter table public.gifticons add column if not exists pool text not null default 'guaranteed' check (pool in ('guaranteed', 'chance'));
-alter table public.participations add column if not exists choice text check (choice in ('guaranteed', 'chance'));
-
--- 기존 단일 배정 기록을 participation_gifticons 로 안전하게 백필
-insert into public.participation_gifticons (email, gifticon_id, sort_order)
-select email, gifticon_id, 0
-from public.participations
-where gifticon_id is not null
-on conflict do nothing;
 
 create table if not exists public.audit_log (
   id          bigint generated always as identity primary key,
@@ -219,7 +203,7 @@ create trigger a_normalize_email
   before insert or update on public.admins
   for each row execute function public.tg_normalize_email();
 
--- 오픈 중에는 명단/기프티콘 추가·수정·삭제 불가 (마감 후 가능)
+-- 오픈 중에는 초대 명단 수정·삭제 및 기프티콘 변경 불가 (초대 명단 추가는 허용, 마감 후 전체 수정 가능)
 create or replace function public.tg_block_when_open()
 returns trigger
 language plpgsql security definer
@@ -404,8 +388,7 @@ begin
 end;
 $$;
 
--- 선물 상자 열기 (1인 1회, 멱등, 완전 직렬화, 도전 캡슐 다장 지급 지원)
-drop function if exists public.claim_gift();
+-- 선물 캡슐 열기 (1인 1회, 멱등, 완전 직렬화, 도전 캡슐 다장 지급 지원)
 create or replace function public.claim_gift(p_choice text default null)
 returns jsonb
 language plpgsql security definer
