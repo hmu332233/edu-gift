@@ -82,8 +82,8 @@ export function LoginScreen({
               autoComplete="email"
               autoCapitalize="none"
               required
-              aria-label="회사 이메일"
-              placeholder="회사 이메일"
+              aria-label="이메일"
+              placeholder="이메일"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -249,7 +249,7 @@ const NOTICES: Record<NoticeKind, { title: ReactNode; body: ReactNode }> = {
         계정을 찾지 못했어요
       </>
     ),
-    body: '이 선물은 초대받은 팀원분들께만 열려 있어요. 회사 이메일로 다시 로그인하거나, 담당자에게 초대 여부를 확인해 주세요.',
+    body: '이 선물은 초대받은 분들께만 열려 있어요. 초대받은 이메일로 다시 로그인하거나, 담당자에게 초대 여부를 확인해 주세요.',
   },
   'not-admin': {
     title: '관리자만 볼 수 있어요',

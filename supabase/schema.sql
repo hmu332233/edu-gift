@@ -237,9 +237,10 @@ begin
 end;
 $$;
 
+-- 오픈 중에는 초대 명단 수정·삭제 불가(추가 INSERT 는 허용)
 drop trigger if exists b_block_when_open on public.whitelist;
 create trigger b_block_when_open
-  before insert or update or delete on public.whitelist
+  before update or delete on public.whitelist
   for each row execute function public.tg_block_when_open();
 
 drop trigger if exists b_block_when_open on public.gifticons;

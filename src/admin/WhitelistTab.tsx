@@ -45,7 +45,7 @@ export default function WhitelistTab({ data, reload }: TabProps) {
     <div className="space-y-6">
       {locked ? (
         <p className="rounded-2xl border border-[#17181a]/10 bg-[#eef0f2] px-4 py-3 text-sm text-[#17181a]">
-          이벤트가 진행 중이라 명단을 변경할 수 없어요. 마감 후 수정할 수 있어요.
+          이벤트가 진행 중이에요. 새로운 초대자 추가는 가능하지만, 기존 명단 삭제는 마감 후 할 수 있어요.
         </p>
       ) : null}
 
@@ -61,7 +61,6 @@ export default function WhitelistTab({ data, reload }: TabProps) {
           placeholder={'hong@example.com\nkim@example.com\nlee@example.com, park@example.com'}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          disabled={locked}
         />
         {text.trim() ? (
           <div className="mt-3 space-y-1 text-sm">
@@ -73,7 +72,7 @@ export default function WhitelistTab({ data, reload }: TabProps) {
         ) : null}
         {error ? <p className="mt-3 text-sm text-[#b42318]" role="alert">{error}</p> : null}
         {notice ? <p className="mt-3 text-sm font-medium text-[#17181a]" role="status">{notice}</p> : null}
-        <button type="button" className="admin-btn admin-btn-primary mt-4" disabled={locked || busy || parsed.valid.length === 0} onClick={register}>
+        <button type="button" className="admin-btn admin-btn-primary mt-4" disabled={busy || parsed.valid.length === 0} onClick={register}>
           {busy ? '등록 중…' : `${parsed.valid.length}명 등록하기`}
         </button>
       </section>
