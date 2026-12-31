@@ -30,6 +30,7 @@ npm run dev
 
 ## 3. 배포 (Cloudflare Workers)
 
+- 배포 환경변수 또는 로컬 `.env`에 `VITE_SITE_URL`을 설정합니다. 커스텀 도메인과 공유 이미지에 사용할 주소를 끝에 / 없이 입력합니다(예: `https://gift.example.com`).
 - **CLI**: `.env` 설정 후 `npm run deploy`
 - **Git 연동**: Build `npm run build` / Deploy `npx cf deploy --prebuilt` / 환경변수에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 등록
 
