@@ -82,8 +82,8 @@ export function LoginScreen({
               autoComplete="email"
               autoCapitalize="none"
               required
-              aria-label="이메일"
-              placeholder="이메일"
+              aria-label="회사 이메일"
+              placeholder="회사 이메일"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
